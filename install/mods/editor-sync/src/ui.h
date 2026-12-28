@@ -1,7 +1,9 @@
 /* The panel's widgets, drawn to look like the F8 editor's: its colours, text sizes, buttons and interface size. */
 #pragma once
+#include <algorithm>
 #include <functional>
 #include <string>
+#include <vector>
 #include "editor_link.h"
 #include "hellforge_mod.h"
 
@@ -12,6 +14,9 @@ using editor_link::Tone;
 
 constexpr float TITLE = 22, HEADING = 20, LABEL = 15, SMALL = 13, TINY = 12, ROW = 30, BUTTON = 34;
 constexpr uint32_t NONE = 0;
+/* Windows' virtual-key codes, by number so this builds without Windows. */
+constexpr uint32_t KEY_BACK = 0x08, KEY_TAB = 0x09, KEY_RETURN = 0x0D, KEY_CONTROL = 0x11, KEY_SPACE = 0x20, KEY_PAGE_UP = 0x21, KEY_PAGE_DOWN = 0x22,
+    KEY_END = 0x23, KEY_HOME = 0x24, KEY_LEFT = 0x25, KEY_UP = 0x26, KEY_RIGHT = 0x27, KEY_DOWN = 0x28, KEY_DELETE = 0x2E;
 constexpr uint32_t BRAND = 0xFF2B39E5; /* the red in the editor's title */
 
 enum class Style { Normal, Primary, Danger, Disabled };
@@ -30,9 +35,10 @@ public:
     Theme theme;
     const HfInput* in = nullptr;
     std::function<std::string(uint32_t key)> textOf; /* what a key types; left out, plain letters and digits */
+    std::function<bool(uint32_t key)> held;          /* whether a key is down now; left out, never */
 
     /* A panel of w x h units in the middle of the screen, at the editor's interface size where that fits. */
-    void Begin(const HfDraw& draw, const HfInput& input, const Theme& look, float w, float h);
+    void Begin(const HfDraw& draw, const HfInput& input, const Theme& look, float w, float h, float dt);
     /* The sound of what was pressed since the last call. */
     bool TakeSound(Tone* tone);
 
@@ -59,16 +65,27 @@ public:
     void Type(Entry& entry, float x, float y, float w, const char* hint, size_t most);
     void Clip(float x, float y, float w, float h);
     void Unclip();
-    bool KeyPressed(uint32_t key) const;
-    /* The wheel, the keys and the bar of a list `total` units long shown in h. */
-    void Scrolls(Scroll& scroll, float x, float y, float w, float h, float total);
+    /* Pressed since the last frame, or an arrow, page key or Backspace that repeats while it is held. */
+    bool KeyPressed(uint32_t key) const { return std::find(keys.begin(), keys.end(), key) != keys.end(); }
+    bool Control() const { return held && held(KEY_CONTROL); }
+    /* The first letter or digit typed this frame, "" for none. */
+    std::string Letter() const;
+    void Sounds(Tone tone) { sounded = true; sound = tone; }
+    /* The wheel, the bar and, for a list without a selection, the keys of a list `total` units long shown in h. */
+    void Scrolls(Scroll& scroll, float x, float y, float w, float h, float total, bool byKey = true);
 
 private:
     const HfDraw* d = nullptr;
     float ox = 0, oy = 0, k = 1;
     bool clipped = false;
     float cx = 0, cy = 0, cw = 0, ch = 0;
+    std::vector<uint32_t> keys; /* this frame's */
+    uint32_t repeating = 0;
+    float repeatIn = 0;
     bool sounded = false;
     Tone sound = Tone::Click;
+
+    void Keys(float dt);
+    std::string Typed(uint32_t key) const;
 };
 } // namespace ui

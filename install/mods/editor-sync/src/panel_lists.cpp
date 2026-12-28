@@ -33,6 +33,14 @@ bool Panel::Matches(const std::string& label) const
     return true;
 }
 
+/* The selection on the line with this label; when that is gone, near where it was, and at first on the first field. */
+void Panel::Place(const std::string& label, bool heading)
+{
+    const int last = (int)items.size() - 1;
+    for (int i = 0; cursor >= 0 && i <= last; i++) if (items[(size_t)i].label == label && (items[(size_t)i].row < 0) == heading) { cursor = i; return; }
+    cursor = std::min(cursor < 0 ? 1 : cursor, last);
+}
+
 /* The rows under their items: items with something to decide first, then by name. */
 void Panel::Arrange(const std::vector<Named>& rows)
 {
@@ -46,39 +54,74 @@ void Panel::Arrange(const std::vector<Named>& rows)
         g.all.push_back((int)i);
         if (Matches(rows[i].label)) g.seen.push_back((int)i);
     }
+    const bool placed = cursor >= 0 && cursor < (int)items.size(), heading = placed && items[(size_t)cursor].row < 0;
+    const std::string label = placed ? items[(size_t)cursor].label : "";
     items.clear();
     for (bool first : {true, false})
         for (auto& [name, g] : groups)
         {
             if (g.first != first || g.seen.empty()) continue;
-            items.push_back({-1, name, g.all});
-            for (int row : g.seen) items.push_back({row, name, {}});
+            items.push_back({-1, name, g.all, name});
+            for (int row : g.seen) items.push_back({row, name, {row}, rows[(size_t)row].label});
         }
+    Place(label, heading);
     arranged = true;
 }
 
-/* Only over a list too long to take in at once. x is its right end. */
+/* Over a list too long to take in at once, or once a letter or Ctrl+F asks for it, as in F8. x is its right end. */
 void Panel::DrawSearch(float x, size_t rows)
 {
-    if (rows <= 15 && search.text.empty()) return;
     std::string before = search.text;
+    const bool letter = !typing && !ui.Letter().empty(), find = !typing && ui.Control() && ui.KeyPressed('F');
+    if (letter) search.text.clear();
+    if (letter || find) search.focus = true;
+    if (rows <= 15 && search.text.empty() && !search.focus) return;
     ui.Type(search, x - 240, HEAD + 16, 240, "Search", 40);
     if (search.text == before) return;
     scroll = ui::Scroll();
+    cursor = -1;
     arranged = false;
+}
+
+/* The keys that move the selection, as in F8; true when one did. While a search is typed only those that type nothing. */
+bool Panel::MoveCursor(float h)
+{
+    const int last = (int)items.size() - 1, page = std::max(1, (int)(h / ROW) - 1), before = cursor;
+    if (last < 0) return false;
+    if (ui.KeyPressed(ui::KEY_UP)) cursor--;
+    if (ui.KeyPressed(ui::KEY_DOWN)) cursor++;
+    if (ui.KeyPressed(ui::KEY_PAGE_UP)) cursor -= page;
+    if (ui.KeyPressed(ui::KEY_PAGE_DOWN)) cursor += page;
+    if (ui.KeyPressed(ui::KEY_HOME)) cursor = 0;
+    if (ui.KeyPressed(ui::KEY_END)) cursor = last;
+    cursor = std::clamp(cursor, 0, last);
+    return cursor != before;
+}
+
+/* A key for the selected line, which the search does not take. */
+bool Panel::RowKey(uint32_t key)
+{
+    if (typing || search.focus || ui.Control() || cursor < 0 || cursor >= (int)items.size() || !ui.KeyPressed(key)) return false;
+    ui.Sounds(editor_link::Tone::Click);
+    return true;
 }
 
 void Panel::DrawItems(float y, float h, const std::function<void(const Item&, float)>& heading, const std::function<void(int, float)>& row)
 {
-    ui.Scrolls(scroll, 0, y, W, h, (float)items.size() * ROW);
+    if (MoveCursor(h)) scroll.at = std::clamp(scroll.at, (float)(cursor + 1) * ROW - h, (float)cursor * ROW);
+    ui.Scrolls(scroll, 0, y, W, h, (float)items.size() * ROW, false);
     ui.Clip(0, y, W, h);
     for (size_t i = (size_t)(scroll.at / ROW); i < items.size(); i++)
     {
         float at = y + (float)i * ROW - scroll.at;
         if (at >= y + h) break;
         const Item& item = items[i];
-        if (item.row < 0) { ui.Box(EDGE, at, W - 2 * EDGE, ROW, ui.theme.panelAlt); ui.Title(EDGE + 12, at + ROW / 2, item.group, LABEL, ui.theme.text); heading(item, at); continue; }
-        if (ui.Over(EDGE, at, W - 2 * EDGE, ROW)) ui.Box(EDGE, at, W - 2 * EDGE, ROW, ui.theme.hover);
+        const bool over = ui.Over(EDGE, at, W - 2 * EDGE, ROW);
+        if (over && (ui.in->pressed & HF_MOUSE_LEFT)) cursor = (int)i;
+        if (item.row < 0) ui.Box(EDGE, at, W - 2 * EDGE, ROW, ui.theme.panelAlt);
+        if ((int)i == cursor) { ui.Box(EDGE, at, W - 2 * EDGE, ROW, ui::Wash(ui.theme.gold, 34)); ui.Box(EDGE, at, 3, ROW, ui.theme.gold); }
+        else if (over && item.row >= 0) ui.Box(EDGE, at, W - 2 * EDGE, ROW, ui.theme.hover);
+        if (item.row < 0) { ui.Title(EDGE + 12, at + ROW / 2, item.group, LABEL, ui.theme.text); heading(item, at); continue; }
         row(item.row, at);
     }
     ui.Unclip();
@@ -125,6 +168,24 @@ void Panel::DrawPlanRow(merge::Row& r, float y, bool choose)
     if (ui.Pick(C_PICK + PICK + 6, y + 4, PICK, "THEIRS", r.choice == Choice::Theirs)) r.choice = Choice::Theirs;
 }
 
+/* None: back to what the merge would do by itself. */
+void Panel::Choose(const Item& item, Choice to)
+{
+    for (int i : item.all)
+    {
+        merge::Row& r = plan.rows[(size_t)i];
+        if (to == Choice::None) r.choice = r.state == State::Conflict ? Choice::None : r.state == State::Add || r.state == State::Update ? Choice::Theirs : Choice::Mine;
+        else if (r.state != State::Removed || to == Choice::Mine || link.CanReset()) r.choice = to;
+    }
+}
+
+void Panel::ReviewKeys()
+{
+    if (RowKey(ui::KEY_LEFT)) Choose(items[(size_t)cursor], Choice::Mine);
+    if (RowKey(ui::KEY_RIGHT)) Choose(items[(size_t)cursor], Choice::Theirs);
+    if (RowKey(ui::KEY_DELETE)) Choose(items[(size_t)cursor], Choice::None);
+}
+
 /* MINE and THEIRS for a whole item, its rows that the search hides too, or a hidden conflict would stay open unseen. */
 void Panel::DrawPlanHeading(const Item& item, float y, bool choose)
 {
@@ -133,16 +194,14 @@ void Panel::DrawPlanHeading(const Item& item, float y, bool choose)
     Choice to = Choice::None;
     if (ui.Pick(C_PICK, y + 4, PICK, "MINE", all(Choice::Mine))) to = Choice::Mine;
     if (ui.Pick(C_PICK + PICK + 6, y + 4, PICK, "THEIRS", all(Choice::Theirs))) to = Choice::Theirs;
-    if (to == Choice::None) return;
-    for (int i : item.all)
-        if (merge::Row& r = plan.rows[(size_t)i]; r.state != State::Removed || to == Choice::Mine || link.CanReset()) r.choice = to;
+    if (to != Choice::None) Choose(item, to);
 }
 
 /* MERGE, once every conflict is decided and this player's own changes are known. */
 void Panel::DrawMergeButton(bool ready, float x, float w)
 {
     if (working || plan.Unresolved() > 0) { ui.Button(x, ACTIONS, w, working ? "MERGING..." : "MERGE", Style::Disabled); return; }
-    if (ready || staleOk) { if (ui.Button(x, ACTIONS, w, "MERGE", Style::Primary)) PressMerge(); return; }
+    if (ready || staleOk) { if (ui.Button(x, ACTIONS, w, "MERGE", Style::Primary) || GoldKey()) PressMerge(); return; }
     if (!ui.Button(x, ACTIONS, w, "MERGE WITHOUT EXPORT", Style::Danger)) return;
     staleOk = true;
     Say("Changes you made since your last export are not shown here and could be overwritten. EXPORT first, or press MERGE.");
@@ -161,7 +220,9 @@ void Panel::DrawReviewActions()
         x -= 2 * all + 20;
     }
     if (to != Choice::None) for (auto& r : plan.rows) if (r.state == State::Conflict) r.choice = to;
-    if (int left = plan.Unresolved()) ui.Text(EDGE, H - FOOT / 2, "Decide " + Count((size_t)left, "conflict") + " first", LABEL, ui.theme.error);
+    float at = EDGE;
+    if (int left = plan.Unresolved()) at += ui.Text(EDGE, H - FOOT / 2, "Decide " + Count((size_t)left, "conflict") + " first", LABEL, ui.theme.error) + 20;
+    Hints(at, "\xE2\x86\x91\xE2\x86\x93 select   \xE2\x86\x90\xE2\x86\x92 mine, theirs   Del clear   Ctrl+Enter merge");
     DrawMergeButton(Ready(), x - w, w);
 }
 
@@ -198,6 +259,7 @@ void Panel::DrawReview()
     if (!arranged) ArrangePlan(plan);
     DrawStrip(TABLE, items.empty() ? std::vector<std::pair<float, const char*>>() :
         std::vector<std::pair<float, const char*>>{{show == Show::All ? C_LABEL : C_MARK, "SETTING"}, {C_MINE, "YOURS"}, {C_THEIRS, "THEIRS"}});
+    ReviewKeys();
     DrawItems(TABLE + STRIP + 2, BODY_END - TABLE - STRIP - 6, [this](const Item& item, float y) { DrawPlanHeading(item, y, true); },
         [this](int row, float y) { DrawPlanRow(plan.rows[(size_t)row], y, true); });
     const char* none = plan.rows.empty() ? "You already have all of these changes" : !search.text.empty() ? "Nothing here fits the search" : "No conflicts: press MERGE";
@@ -231,6 +293,7 @@ void Panel::DrawPreview()
 void Panel::DrawPreviewActions()
 {
     const bool agreed = lobby.Current().own == lobby::Vote::Yes;
+    Hints(EDGE, "F7 close   Tab next tab   \xE2\x86\x91\xE2\x86\x93 select   type to search");
     if (ui.Button(W - EDGE - 110, ACTIONS, 110, "BACK")) { Go(View::Lobby); return; }
     if (agreed) { ui.Text(W - EDGE - 130, H - FOOT / 2, "You agreed. Waiting for the others.", LABEL, ui.theme.ok, HF_ALIGN_RIGHT); return; }
     if (ui.Button(W - EDGE - 240, ACTIONS, 120, "REFUSE", Style::Danger)) { Log("REFUSE pressed"); lobby.Answer(false); return; }
@@ -256,7 +319,12 @@ void Panel::DrawChooseHeading(const Item& item, const std::vector<const std::str
     ui.Text(C_MINE, y + ROW / 2, std::to_string(on) + " of " + std::to_string(item.all.size()), SMALL, ui.theme.faint);
     bool all = on == item.all.size();
     if (!ui.Pick(C_PICK + PICK + 6, y + 4, PICK, all ? "NONE" : "ALL", all)) return;
-    for (int i : item.all) ticks[*keys[(size_t)i]] = !all;
+    Tick(item, keys, !all);
+}
+
+void Panel::Tick(const Item& item, const std::vector<const std::string*>& keys, bool on)
+{
+    for (int i : item.all) ticks[*keys[(size_t)i]] = on;
 }
 
 size_t Panel::Chosen() const
@@ -286,6 +354,11 @@ void Panel::DrawChoose()
         for (size_t i = 0; i < keys.size(); i++) rows.push_back({fields[i]->label.empty() ? *keys[i] : fields[i]->label, false, true});
         Arrange(rows);
     }
+    if (RowKey(ui::KEY_SPACE) || RowKey(ui::KEY_RETURN))
+    {
+        const Item& at = items[(size_t)cursor];
+        Tick(at, keys, !std::all_of(at.all.begin(), at.all.end(), [&](int i) { return Ticked(*keys[(size_t)i], *fields[(size_t)i]); }));
+    }
     DrawStrip(TABLE, {{EDGE + 46, "SETTING"}, {C_MINE, "YOURS"}});
     DrawItems(TABLE + STRIP + 2, BODY_END - TABLE - STRIP - 6, [&](const Item& item, float y) { DrawChooseHeading(item, keys, y); },
         [&](int row, float y) { DrawChooseRow(*keys[(size_t)row], *fields[(size_t)row], y); });
@@ -295,6 +368,8 @@ void Panel::DrawChoose()
 void Panel::DrawChooseActions()
 {
     size_t chosen = Chosen();
-    if (ui.Button(W - EDGE - 210, ACTIONS, 210, "SEND " + std::to_string(chosen) + " CHOSEN", CanSend() && chosen > 0 ? Style::Primary : Style::Disabled)) Send(false, true);
+    const bool can = CanSend() && chosen > 0;
+    Hints(EDGE, "F7 close   Tab next tab   \xE2\x86\x91\xE2\x86\x93 select   Space tick   type to search   Ctrl+Enter send");
+    if (ui.Button(W - EDGE - 210, ACTIONS, 210, "SEND " + std::to_string(chosen) + " CHOSEN", can ? Style::Primary : Style::Disabled) || (can && GoldKey())) Send(false, true);
 }
 } // namespace panel

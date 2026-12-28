@@ -37,6 +37,19 @@ It works like F8's: tabs at the top, the main buttons at the bottom right, and a
 | HISTORY | what happened |
 
 Point at a button and the line above the buttons says what it does. Tab opens the next tab. F7, Esc and the X close it.
+The keys are F8's where they can be:
+
+| Key | What it does |
+|---|---|
+| Up, Down, PgUp, PgDn, Home, End | select a line, or scroll HISTORY |
+| Tab | next tab |
+| Enter | LOBBY: open the selected send. SEND: tick or untick, as Space does |
+| Left, Right, Del | REVIEW: MINE, THEIRS, or take the choice back. On an item's line, for all of its fields |
+| Ctrl+Enter | press the gold button: SEND or MERGE |
+| A letter, a digit or Ctrl+F | search the list. Enter or Tab leaves the search, Del clears it |
+
+AGREE, REFUSE, MAKE EVERYONE USE MINE, SYNC and UNDO take the mouse only.
+
 ANSWER NEEDED beside the X means a player asks everyone to use their settings: press it to answer.
 
 ## Send your changes

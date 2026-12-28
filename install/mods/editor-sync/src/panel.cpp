@@ -26,6 +26,7 @@ void Panel::Go(View to)
     search = ui::Entry();
     show = Show::All;
     arranged = forceArmed = staleOk = false;
+    cursor = -1;
 }
 
 /* ---- this player's changes ---- */

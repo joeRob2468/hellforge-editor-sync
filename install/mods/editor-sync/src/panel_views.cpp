@@ -12,7 +12,6 @@ using ui::Style;
 using ui::TINY;
 
 constexpr float BODY = W - 2 * EDGE, ROWS = 40;
-constexpr uint32_t KEY_TAB = 0x09;
 
 void Panel::OpenTab(View to)
 {
@@ -42,9 +41,9 @@ void Panel::DrawHeader()
     for (size_t i = 0; i < tabs.size(); i++)
     {
         if (ui.Tab(x, HEAD, tabs[i].second, tabs[i].first == at)) to = tabs[i].first;
-        if (ui.KeyPressed(KEY_TAB) && !search.focus && tabs[i].first == at) to = tabs[(i + 1) % tabs.size()].first;
+        if (ui.KeyPressed(ui::KEY_TAB) && !typing && tabs[i].first == at) to = tabs[(i + 1) % tabs.size()].first;
     }
-    if (ui.KeyPressed(KEY_TAB)) search.focus = false;
+    if (ui.KeyPressed(ui::KEY_TAB)) search.focus = false;
     if (ui.Close(W - 50, 12)) { Log("closed with the X"); closeAsked = true; }
     if (lobby.Current().phase != Phase::None && at != View::Lobby && ui.Chip(W - 62, HEAD / 2, lobby.Current().mine ? "YOUR REQUEST" : "ANSWER NEEDED")) to = View::Lobby;
     if (to != view) OpenTab(to);
@@ -102,6 +101,20 @@ bool Panel::DrawArmed(float x)
     return true;
 }
 
+/* Ctrl+Enter presses the gold button of a page. AGREE and the red ones change everyone's settings and take the mouse alone. */
+bool Panel::GoldKey()
+{
+    if (typing || !ui.Control() || !ui.KeyPressed(ui::KEY_RETURN)) return false;
+    ui.Sounds(ui::Tone::Click);
+    return true;
+}
+
+/* The page's keys at the left of the footer. */
+void Panel::Hints(float x, const std::string& keys)
+{
+    ui.Text(x, H - FOOT / 2, typing ? "Type to filter   Backspace erase   Del clear   Enter done" : keys, SMALL, ui.theme.faint);
+}
+
 /* In the F8 editor's order: the gold one first, then the way back, and the red one at the end. */
 void Panel::DrawActions()
 {
@@ -112,7 +125,7 @@ void Panel::DrawActions()
 
     const float going = lobby.Sending();
     std::string label = going >= 0 ? "SENDING..." : !mine.any ? "NOTHING TO SEND" : !news ? "ALL SENT" : mine.fields.size() == 1 ? "SEND 1 CHANGE" : "SEND ALL " + std::to_string(mine.fields.size()) + " CHANGES";
-    if (ui.Button(first, ACTIONS, send, label, can && news ? Style::Primary : Style::Disabled)) { Send(false, false); return; }
+    if (ui.Button(first, ACTIONS, send, label, can && news ? Style::Primary : Style::Disabled) || (can && news && GoldKey())) { Send(false, false); return; }
     if (going >= 0) ui.Box(first, ACTIONS + ui::BUTTON - 3, send * going, 3, ui.theme.gold);
     const bool undoes = (!undo.fields.empty() || !undo.resets.empty()) && link.CanReset();
     if (ui.Button(second, ACTIONS, undoW, "UNDO", undoes && !working ? Style::Normal : Style::Disabled)) { PressUndo(); return; }
@@ -213,6 +226,23 @@ void Panel::DrawPlayers(float y)
     for (auto& p : lobby.Peers()) { DrawPlayer(p.first, p.second, y); y += ROWS; }
 }
 
+/* The selected offer: the arrows move it, and the list scrolls to it. */
+uint64_t Panel::OfferKeys(float h)
+{
+    const auto& offers = lobby.Offers();
+    if (offers.empty()) return 0;
+    auto at = offers.find(cursorFrom);
+    if (at == offers.end()) at = offers.begin();
+    const uint64_t before = at->first;
+    if (ui.KeyPressed(ui::KEY_DOWN) && std::next(at) != offers.end()) ++at;
+    if (ui.KeyPressed(ui::KEY_UP) && at != offers.begin()) --at;
+    if (ui.KeyPressed(ui::KEY_HOME)) at = offers.begin();
+    if (ui.KeyPressed(ui::KEY_END)) at = std::prev(offers.end());
+    const float top = STRIP + 4 + (float)std::distance(offers.begin(), at) * ROWS;
+    if (at->first != before) scroll.at = std::clamp(scroll.at, top + ROWS - h, top);
+    return cursorFrom = at->first;
+}
+
 void Panel::DrawOffers(float& y)
 {
     lobby::OfferPtr review, dismiss;
@@ -220,6 +250,8 @@ void Panel::DrawOffers(float& y)
     y += STRIP + 4;
     for (auto& [from, sent] : lobby.Offers())
     {
+        if (from == cursorFrom) { ui.Box(8, y + 2, W - 16, ROWS - 4, ui::Wash(ui.theme.gold, 34)); ui.Box(8, y + 2, 3, ROWS - 4, ui.theme.gold); }
+        if (from == cursorFrom && !ui.Control() && ui.KeyPressed(ui::KEY_RETURN)) { ui.Sounds(ui::Tone::Click); review = sent; }
         const float cy = DrawRow(y);
         ui.Cell(EDGE, cy, 700, sent->name + " sent " + Count(sent->fields.size(), "change") + (sent->part ? ", part of theirs" : ""), ui.theme.text);
         if (ui.Button(W - EDGE - 120, y + 4, 120, "REVIEW", Style::Primary, ROWS - 8)) review = sent;
@@ -246,7 +278,8 @@ void Panel::DrawLobby()
     }
     if (view != View::Lobby) return; /* a press above opened another page */
     const float top = y, h = BODY_END - 4 - top, head = STRIP + 4;
-    ui.Scrolls(scroll, 0, top, W, h, (offers ? head + (float)offers * ROWS + 14 : 0) + head + (float)std::max<size_t>(players, 1) * ROWS);
+    OfferKeys(h);
+    ui.Scrolls(scroll, 0, top, W, h, (offers ? head + (float)offers * ROWS + 14 : 0) + head + (float)std::max<size_t>(players, 1) * ROWS, offers == 0);
     ui.Clip(0, top, W, h);
     y -= scroll.at;
     if (offers) { DrawOffers(y); y += 14; }
@@ -314,15 +347,16 @@ void Panel::DrawFooter()
 {
     ui.Box(0, H - FOOT, W, FOOT, ui.theme.header);
     ui.Box(0, H - FOOT, W, 1, ui.theme.line);
-    const bool decides = view == View::Review && plan.Unresolved() > 0;
-    if (!decides) ui.Text(EDGE, H - FOOT / 2, search.focus ? "Type to filter   Backspace erase   Tab done" : "F7 close   Tab next tab", SMALL, ui.theme.faint);
     switch (view)
     {
-    case View::Lobby: case View::History: DrawActions(); break;
+    case View::Lobby: case View::History:
+        Hints(EDGE, std::string("F7 close   Tab next tab   ") + (view == View::History ? "\xE2\x86\x91\xE2\x86\x93 scroll   " : lobby.Offers().empty() ? "" : "\xE2\x86\x91\xE2\x86\x93 select   Enter review   ") + "Ctrl+Enter send all");
+        DrawActions();
+        break;
     case View::Send: DrawChooseActions(); break;
     case View::Review: DrawReviewActions(); break;
     case View::Preview: DrawPreviewActions(); break;
-    case View::Next: break; /* its buttons are under the steps: here one would come up under a second press of MERGE */
+    case View::Next: Hints(EDGE, "F7 close   Tab next tab"); break; /* its buttons are under the steps: here one would come up under a second press of MERGE */
     }
 }
 
@@ -348,7 +382,8 @@ void Panel::DrawStatus(float dt)
 void Panel::Draw(const Status& of, const HfDraw& d, const HfInput& in, float dt)
 {
     status = of;
-    ui.Begin(d, in, link.Look(), W, H);
+    ui.Begin(d, in, link.Look(), W, H, dt);
+    typing = search.focus;
     mineAge += dt;
     hint.clear();
     Refresh();

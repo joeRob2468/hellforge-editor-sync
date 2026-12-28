@@ -2,6 +2,16 @@
 
 What changed in each version of Editor Sync, newest first. None is released yet.
 
+## 0.6.0
+
+F8's keys work in the panel. It plays together with 0.2 to 0.5.
+
+- The arrows, PgUp, PgDn, Home and End select a line, marked in gold, and go on while held. A click selects one too.
+- Enter opens a send on LOBBY and ticks on SEND, as Space does. Left and Right are MINE and THEIRS on REVIEW, and Del takes a choice back.
+- Ctrl+Enter presses the gold button: SEND or MERGE.
+- A letter, a digit or Ctrl+F searches a list of any length.
+- The footer names the keys of each tab. AGREE and the red buttons take the mouse only.
+
 ## 0.5.0
 
 The panel looks and works like the F8 editor. It plays together with 0.2 to 0.4.

@@ -643,6 +643,108 @@ static void TestWindow()
     Check(b.desk.tones.size() == 1 && b.desk.tones[0] == editor_link::Tone::Back, "with the editor's sound for it");
 }
 
+/* F8's keys. */
+static void TestKeys()
+{
+    World w(3);
+    Player &a = w[0], &b = w[1], &c = w[2];
+    std::set<uint32_t> held;
+    b.panel.HoldWith([&held](uint32_t key) { return held.count(key) != 0; });
+    auto press = [&w, &held](uint32_t key, bool control = false) {
+        if (control) held.insert(0x11);
+        HfInput in = w.Input(); in.keys[0] = key; in.key_count = 1; w.Frame(1, in);
+        held.erase(0x11);
+        w.Look(1);
+    };
+    const uint32_t enter = 0x0D, space = 0x20, end = 0x23, home = 0x24, left = 0x25, up = 0x26, right = 0x27, down = 0x28, del = 0x2E;
+    a.desk.Set("1", "90"); a.desk.Set("2", "5"); a.desk.Set("3", "8");
+    b.desk.Set("1", "75"); b.desk.Set("2", "7");
+    c.desk.Set("2", "44");
+    a.lobby.SendChanges(a.desk.saved);
+    c.lobby.SendChanges(c.desk.saved);
+    w.Run(3);
+    w.Look(1);
+    press(down); press(enter);
+    Check(Saw("Zed-Steam's changes"), "LOBBY: the arrows select an offer, Enter opens it");
+    w.Click(1, "LOBBY");
+    press(up); press(enter);
+    Check(Saw("Kay-Steam's changes") && Saw("Decide 2 conflicts first"), "and back up");
+    press(enter, true);
+    w.Run(1);
+    Check(b.desk.over == 0, "Ctrl+Enter does not merge over open conflicts");
+    press(right);
+    Check(Saw("Decide 1 conflict first"), "REVIEW: the first field is selected, and Right is THEIRS");
+    press(del);
+    Check(Saw("Decide 2 conflicts first"), "Del takes the choice back");
+    press(home); press(left);
+    Check(!Saw("conflicts first") && !Saw("conflict first"), "on an item's line Left is MINE for all of it");
+    press(down); press(right);
+    press(enter);
+    w.Run(1);
+    Check(b.desk.over == 0, "Enter alone does not merge");
+    press(enter, true);
+    w.Run(1);
+    Check(b.desk.over == 1 && b.desk.saved["1"].value == "90" && b.desk.saved["2"].value == "7" && b.desk.saved["3"].value == "8", "Ctrl+Enter does, as chosen");
+
+    w.Click(1, "SEND");
+    Check(Saw("SEND 3 CHOSEN"), "SEND: all ticked");
+    press(space);
+    Check(Saw("SEND 2 CHOSEN"), "Space unticks the selected one");
+    press(enter);
+    Check(Saw("SEND 3 CHOSEN"), "Enter ticks it");
+    press(home); press(space);
+    Check(Saw("SEND 0 CHOSEN"), "and an item's line all of its fields");
+    press(end); press(space);
+    press(enter, true);
+    w.Run(3);
+    Check(a.lobby.Offers().count(2) && a.lobby.Offers().at(2)->fields.size() == 1 && a.lobby.Offers().at(2)->fields.count("3"), "Ctrl+Enter sends what is ticked");
+
+    for (int i = 0; i < 40; i++) b.desk.Set(("Field" + std::to_string(100 + i)).c_str(), "1");
+    w.Click(1, "SEND");
+    w.Look(1);
+    held.insert(down);
+    HfInput in = w.Input(); in.keys[0] = down; in.key_count = 1;
+    w.Frame(1, in);
+    for (int i = 0; i < 60; i++) w.Frame(1, w.Input());
+    held.clear();
+    Check(Saw("Field139") && !Saw("Field100"), "a held arrow goes on, and the list follows");
+    w.Look(1);
+    Check(Saw("SEND 42 CHOSEN"), "40 more to send");
+    press(space);
+    Check(Saw("SEND 41 CHOSEN"), "and the last one is selected");
+    w.Type(1, "F138");
+    Check(Saw("f138") && !Saw("Field139") , "a letter starts the search");
+    w.Type(1, "\b\b\b\b");
+    w.Type(1, "FIELD12");
+    Check(Saw("field12") && Saw("Field125") && !Saw("Field139"), "and it filters");
+    press(del);
+    Check(!Saw("field12") && Saw("Field100"), "Del clears it");
+    press(enter);
+    press('F', true);
+    Check(Saw("Type to filter"), "Ctrl+F searches, and types no f");
+    press(0x09);
+    Check(Saw("Tick what the others should get") && !Saw("Type to filter"), "Tab leaves the search, not the page");
+
+    a.lobby.AskForce(a.desk.saved);
+    w.Run(2);
+    w.Click(1, "ANSWER NEEDED");
+    w.Run(1);
+    int instead = b.desk.instead;
+    for (bool control : {false, true}) { press(enter, control); press(space, control); }
+    w.Click(1, "SEE WHAT CHANGES");
+    w.Run(1);
+    for (bool control : {false, true}) { press(enter, control); press(space, control); }
+    w.Run(5);
+    Check(b.desk.instead == instead && b.lobby.Current().own == lobby::Vote::Waiting, "no key answers a vote");
+    w.Click(1, "REFUSE");
+    w.Run(1);
+    b.lobby.StopForce(); a.lobby.StopForce();
+    w.Click(1, "LOBBY");
+    w.Click(1, "MAKE EVERYONE");
+    press(enter); press(enter, true); press(space);
+    Check(b.lobby.Current().phase == lobby::Phase::None, "nor sends the one to everyone");
+}
+
 static void TestScreen()
 {
     World w(2);
@@ -685,6 +787,7 @@ int main()
     TestByHand();
     TestLists();
     TestWindow();
+    TestKeys();
     TestScreen();
     printf("%d bad\n", g_failed);
     return g_failed;

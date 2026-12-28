@@ -3,9 +3,8 @@
 
 namespace ui
 {
-/* Windows' virtual-key codes, by number so this builds without Windows. */
-constexpr uint32_t KEY_BACK = 0x08, KEY_RETURN = 0x0D, KEY_SPACE = 0x20, KEY_PAGE_UP = 0x21, KEY_PAGE_DOWN = 0x22, KEY_END = 0x23, KEY_HOME = 0x24,
-    KEY_UP = 0x26, KEY_DOWN = 0x28, KEY_PAD_0 = 0x60, KEY_COMMA = 0xBC, KEY_MINUS = 0xBD, KEY_PERIOD = 0xBE;
+constexpr uint32_t KEY_PAD_0 = 0x60, KEY_COMMA = 0xBC, KEY_MINUS = 0xBD, KEY_PERIOD = 0xBE;
+constexpr float REPEAT_AFTER = 0.4f, REPEAT_EVERY = 0.05f;
 
 static char CharOf(uint32_t key)
 {
@@ -15,7 +14,7 @@ static char CharOf(uint32_t key)
     return key == KEY_SPACE ? ' ' : key == KEY_COMMA ? ',' : key == KEY_MINUS ? '-' : key == KEY_PERIOD ? '.' : '\0';
 }
 
-void Ui::Begin(const HfDraw& draw, const HfInput& input, const Theme& look, float w, float h)
+void Ui::Begin(const HfDraw& draw, const HfInput& input, const Theme& look, float w, float h, float dt)
 {
     d = &draw;
     in = &input;
@@ -24,6 +23,34 @@ void Ui::Begin(const HfDraw& draw, const HfInput& input, const Theme& look, floa
     ox = (draw.width - w * k) / 2;
     oy = (draw.height - h * k) / 2;
     clipped = false;
+    Keys(dt);
+}
+
+/* The overlay tells of a key once, however long it is held, so the repeats are made here. */
+void Ui::Keys(float dt)
+{
+    keys.assign(in->keys, in->keys + std::min(in->key_count, 16u));
+    for (uint32_t key : keys)
+        if (key == KEY_UP || key == KEY_DOWN || key == KEY_PAGE_UP || key == KEY_PAGE_DOWN || key == KEY_BACK) { repeating = key; repeatIn = REPEAT_AFTER + dt; }
+    if (repeating == 0) return;
+    if (!held || !held(repeating)) { repeating = 0; return; }
+    if ((repeatIn -= dt) > 0) return;
+    repeatIn = REPEAT_EVERY;
+    keys.push_back(repeating);
+}
+
+std::string Ui::Typed(uint32_t key) const { return textOf ? textOf(key) : std::string(1, CharOf(key)); }
+
+std::string Ui::Letter() const
+{
+    if (Control()) return "";
+    for (uint32_t key : keys)
+    {
+        std::string typed = Typed(key);
+        unsigned char c = typed.empty() ? 0 : (unsigned char)typed[0];
+        if (c >= 0x80 || (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) return typed;
+    }
+    return "";
 }
 
 bool Ui::TakeSound(Tone* tone)
@@ -139,13 +166,15 @@ static void EraseLast(std::string* text)
 void Ui::Type(Entry& entry, float x, float y, float w, const char* hint, size_t most)
 {
     if (in->pressed & HF_MOUSE_LEFT) entry.focus = Over(x, y, w, BUTTON);
-    for (uint32_t i = 0; entry.focus && i < in->key_count && i < 16; i++)
+    const bool control = Control();
+    for (size_t i = 0; entry.focus && i < keys.size(); i++)
     {
-        std::string typed = textOf ? textOf(in->keys[i]) : std::string(1, CharOf(in->keys[i]));
-        bool control = typed.empty() || (unsigned char)typed[0] < 0x20;
-        if (in->keys[i] == KEY_RETURN) entry.focus = false;
-        else if (in->keys[i] == KEY_BACK) EraseLast(&entry.text);
-        else if (!control && entry.text.size() + typed.size() <= most) entry.text += typed;
+        std::string typed = control ? "" : Typed(keys[i]);
+        const bool types = !typed.empty() && (unsigned char)typed[0] >= 0x20;
+        if (keys[i] == KEY_RETURN) entry.focus = false;
+        else if (keys[i] == KEY_BACK) EraseLast(&entry.text);
+        else if (keys[i] == KEY_DELETE) entry.text.clear();
+        else if (types && entry.text.size() + typed.size() <= most) entry.text += typed;
     }
     Box(x, y, w, BUTTON, theme.header, entry.focus ? theme.gold : theme.line);
     bool empty = entry.text.empty();
@@ -166,15 +195,13 @@ void Ui::Unclip()
     clipped = false;
 }
 
-bool Ui::KeyPressed(uint32_t key) const { return std::find(in->keys, in->keys + std::min(in->key_count, 16u), key) != in->keys + std::min(in->key_count, 16u); }
-
-void Ui::Scrolls(Scroll& scroll, float x, float y, float w, float h, float total)
+void Ui::Scrolls(Scroll& scroll, float x, float y, float w, float h, float total, bool byKey)
 {
     float most = std::max(0.0f, total - h), bar = std::max(30.0f, total > 0 ? h * h / total : h), way = h - bar, my = (in->y - oy) / k;
     if (Over(x, y, w, h)) scroll.at -= in->wheel * ROW * 3;
-    scroll.at += ((float)KeyPressed(KEY_DOWN) - (float)KeyPressed(KEY_UP)) * ROW + ((float)KeyPressed(KEY_PAGE_DOWN) - (float)KeyPressed(KEY_PAGE_UP)) * (h - ROW);
-    if (KeyPressed(KEY_HOME)) scroll.at = 0;
-    if (KeyPressed(KEY_END)) scroll.at = most;
+    if (byKey) scroll.at += ((float)KeyPressed(KEY_DOWN) - (float)KeyPressed(KEY_UP)) * ROW + ((float)KeyPressed(KEY_PAGE_DOWN) - (float)KeyPressed(KEY_PAGE_UP)) * (h - ROW);
+    if (byKey && KeyPressed(KEY_HOME)) scroll.at = 0;
+    if (byKey && KeyPressed(KEY_END)) scroll.at = most;
     if (!(in->down & HF_MOUSE_LEFT)) scroll.held = false;
     float top = most > 0 ? y + way * std::clamp(scroll.at / most, 0.0f, 1.0f) : y;
     if (most > 0 && (in->pressed & HF_MOUSE_LEFT) && Over(x + w - 14, y, 14, h))

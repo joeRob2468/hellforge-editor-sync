@@ -29,6 +29,8 @@ public:
     std::function<void(const std::string&)> log;
     /* What a virtual key types with the keys held now, as UTF-8; left out, plain letters and digits. */
     void TypeWith(std::function<std::string(uint32_t key)> text) { ui.textOf = std::move(text); }
+    /* Whether a virtual key is down now; left out, no key repeats and none goes with Ctrl. */
+    void HoldWith(std::function<bool(uint32_t key)> held) { ui.held = std::move(held); }
 
     Panel(lobby::Lobby& lobby, editor_link::Link& link) : lobby(lobby), link(link) {}
     void Opened(bool open);
@@ -51,7 +53,7 @@ private:
     enum class About { Nothing, Vote, Steps, Flash, Offer };
     struct Request { About about = About::Nothing; lobby::OfferPtr offer; };
     /* A list's line: a heading (row -1) or one of its fields. */
-    struct Item { int row; std::string group; std::vector<int> all; /* a heading's rows, those the search hides too */ };
+    struct Item { int row; std::string group; std::vector<int> all; /* a heading's rows, those the search hides too */ std::string label; };
     struct Named { std::string label; bool first; bool shown; }; /* first: its item goes to the top of the list */
     struct Undo { std::string what; preset::Fields fields; std::vector<std::string> resets; };
 
@@ -99,6 +101,9 @@ private:
     /* the list on the page */
     std::vector<Item> items;
     bool arranged = false;
+    int cursor = -1;         /* the selected one of items, -1 not placed yet */
+    uint64_t cursorFrom = 0; /* on LOBBY: whose offer is selected, 0 the first */
+    bool typing = false;     /* the search had the keys as the frame began */
     Show show = Show::All;
     ui::Entry search;
     ui::Scroll scroll;
@@ -159,6 +164,9 @@ private:
     void DrawStrip(float y, const std::vector<std::pair<float, const char*>>& columns);
     float DrawRow(float y);
     void DrawActions();
+    bool GoldKey();
+    void Hints(float x, const std::string& keys);
+    uint64_t OfferKeys(float h);
     bool DrawArmed(float x);
     void DrawForceAsked(float y);
     void DrawForceMine(float y);
@@ -178,8 +186,13 @@ private:
     bool Matches(const std::string& label) const;
     void DrawSearch(float x, size_t rows);
     void DrawRest(float x, float y);
+    void Place(const std::string& label, bool heading);
+    bool MoveCursor(float h);
+    bool RowKey(uint32_t key);
     void DrawItems(float y, float h, const std::function<void(const Item&, float)>& heading, const std::function<void(int, float)>& row);
     void ArrangePlan(const merge::Plan& of);
+    void Choose(const Item& item, merge::Choice to);
+    void ReviewKeys();
     void DrawPlanRow(merge::Row& r, float y, bool choose);
     void DrawPlanHeading(const Item& item, float y, bool choose);
     void DrawReview();
@@ -190,6 +203,7 @@ private:
     void ComparePreview();
     void DrawChoose();
     void DrawChooseActions();
+    void Tick(const Item& item, const std::vector<const std::string*>& keys, bool on);
     size_t Chosen() const;
     void DrawChooseRow(const std::string& key, const preset::Field& field, float y);
     void DrawChooseHeading(const Item& item, const std::vector<const std::string*>& keys, float y);
