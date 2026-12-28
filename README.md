@@ -15,14 +15,20 @@ Press **F7** in game to send yours, and to merge what others send you.
 
 You need HellForge **0.5.0-beta**. Everyone in the lobby needs the same version of Editor Sync.
 
-1. Download the `editor-sync` zip from [Releases](https://github.com/joeRob2468/hellforge-editor-sync/releases).
-2. Close the game and the launcher.
-3. In your HellForge folder, keep a copy of `app/bundled-mods/hellforge-editor/hellforge_editor.dll`.
-4. Unzip the download and drag `app` and `mods` into your HellForge folder. Let Windows replace files.
-5. Start the launcher and switch on **Editor Sync** on the Mods page.
+### 1. The mod
 
-Do not add the zip from the launcher: that leaves out the `app` folder, a modified F8 editor. The mod works without it, but merging
-takes more steps and there is no SYNC or UNDO.
+1. Download `editor-sync-<version>.zip` from [Releases](https://github.com/joeRob2468/hellforge-editor-sync/releases).
+2. On the launcher's Mods page, press **Add mods...** and choose the zip.
+3. Switch on **Editor Sync**.
+
+### 2. The modified F8 editor (recommended)
+
+It adds SYNC, UNDO and merging in one press, and sends settings F8 cannot export. The mod works without it, in more steps.
+
+1. Download `hellforge_editor.dll` from the same page.
+2. Close the game and the launcher.
+3. In your HellForge folder, open `app/bundled-mods/hellforge-editor` and keep a copy of the `hellforge_editor.dll` there.
+4. Put the downloaded one in its place.
 
 ## Use it
 

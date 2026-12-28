@@ -89,7 +89,7 @@ The mod's log is `mod-hd2sync.editor-sync.log`, beside HellForge's `modloader.lo
 ## Make a release
 
 1. Run `./test.sh all <HellForge checkout>`. All must say ok.
-2. Zip the `app` and `mods` folders inside `install/`, with the checkout's `LICENSE` and `LICENSE-EXCEPTION`, this repository's
-   `LICENSE` as `LICENSE-editor-sync.txt`, and a notice that names the editor's source. Dear ImGui's `LICENSE.txt` goes beside the
-   DLL as `imgui-LICENSE.txt`.
+2. Zip the folder `install/mods/editor-sync` as `editor-sync-<version>.zip`: the launcher takes a zip with one mod's folder in it.
+   Upload `hellforge_editor.dll` beside it, not in it, with a text file of its licences: the checkout's `LICENSE` and
+   `LICENSE-EXCEPTION`, Dear ImGui's `LICENSE.txt`, and a notice that names the editor's source.
 3. Publish the exact editor sources the DLL was built from, and link them beside the download: the editor is under the GPL.

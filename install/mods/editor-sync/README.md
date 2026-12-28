@@ -4,15 +4,13 @@ Send your F8 editor changes to everyone in your lobby, and merge theirs into you
 
 ## Install it
 
-The download has an `app` and a `mods` folder.
+1. On the launcher's Mods page, press **Add mods...**, choose the `editor-sync` zip and switch Editor Sync on. HellForge builds it.
+2. For the modified F8 editor, close the game and the launcher. In your HellForge folder, open `app/bundled-mods/hellforge-editor`,
+   keep a copy of `hellforge_editor.dll`, and put the downloaded one in its place.
 
-1. Close the game and the launcher. Keep a copy of `app/bundled-mods/hellforge-editor/hellforge_editor.dll`.
-2. Drag both folders into your HellForge installation folder, and let Windows replace files.
-3. Start the launcher and switch Editor Sync on on the Mods page. HellForge builds it.
+Everyone in the lobby needs the mod. The modified editor is optional, but recommended:
 
-Everyone in the lobby needs the mod. The `app` folder is the F8 editor with an API the mod uses, and is optional:
-
-| | With the download's editor | With HellForge's own |
+| | With the modified editor | With HellForge's own |
 |---|---|---|
 | Send | press SEND ALL | EXPORT in F8, then SEND ALL |
 | Merge | press MERGE | MERGE, then IMPORT and APPLY in F8 |
@@ -76,7 +74,7 @@ SHOW lists the changes that need no decision too, with these marks:
 | NEW | only they have changed it | theirs |
 | THEY CHANGED | changed by them since your last merge, not by you | theirs |
 | YOU CHANGED | changed by you since your last merge, not by them | yours |
-| THEY RESET | they put it back to default | yours; THEIRS resets it, with the download's editor |
+| THEY RESET | they put it back to default | yours; THEIRS resets it, with the modified editor |
 
 Your changes to other fields stay as they are. The mod remembers your last merge with each player until the game
 closes, so the first merge of a session asks about every field where you differ.
@@ -88,7 +86,7 @@ Press SYNC beside a player's name. They press SYNC beside yours.
 - Your changes go to them 2 seconds after you press APPLY, and theirs merge into yours.
 - Only what you have not changed yourself is taken. Conflicts wait for your REVIEW.
 - If only you switch it on, they still have to press REVIEW for what you send.
-- It needs the download's editor, and goes off when you leave the lobby.
+- It needs the modified editor, and goes off when you leave the lobby.
 
 ## Give everyone the same settings
 
@@ -100,7 +98,7 @@ One refusal, a player joining or leaving, or 3 minutes without an answer stops i
 
 ## Undo and muting
 
-- UNDO in F7 puts back what the last merge or MAKE EVERYONE USE MINE changed, and nothing else. It needs the download's editor and
+- UNDO in F7 puts back what the last merge or MAKE EVERYONE USE MINE changed, and nothing else. It needs the modified editor and
   works until the game closes.
 - HISTORY has an UNDO on each merge, those by SYNC too. It puts back only what that one changed. UNDO on LOBBY takes the newest,
   and pressing it again goes one further back.
@@ -114,7 +112,7 @@ One refusal, a player joining or leaving, or 3 minutes without an answer stops i
 
 - A player is missing from the list, or "has another version": everyone needs the same version of Editor Sync.
 - F8 does not open: Windows may have blocked the editor, which is not signed. Put back the copy you kept.
-- The panel shows IMPORT steps although you installed `app`: a HellForge update put its own editor back.
+- The panel shows IMPORT steps although you installed the modified editor: a HellForge update put its own back.
 - The HISTORY tab in F7 lists what happened.
 - Anything else: press **Open session logs** on the launcher's CONSOLE page. Look in `mod-hd2sync.editor-sync.log` and
   `modloader.log`, from both players if you can: a send has the same number and hash in both.
@@ -125,6 +123,6 @@ One refusal, a player joining or leaving, or 3 minutes without an answer stops i
 
 - Only players with Editor Sync are asked by MAKE EVERYONE USE MINE. Others keep their own settings.
 - With HellForge's own editor, some changes are not sent or taken, such as some weapons' projectiles and the enemy families.
-- With the download's editor that is rare: F8 has no name for a few choices. F7 tells you before another player's settings
+- With the modified editor that is rare: F8 has no name for a few choices. F7 tells you before another player's settings
   reset one, as UNDO cannot bring it back.
 - Some fields take effect at the next respawn or mission, as with APPLY.
