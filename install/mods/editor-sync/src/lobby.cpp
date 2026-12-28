@@ -90,9 +90,8 @@ void Lobby::Leave()
     bulk.clear();
     force = Force();
     sent.clear();
-    shared.clear();
+    given.clear();
     muted.clear();
-    had.clear();
     stuckSince = 0;
 }
 
@@ -118,12 +117,12 @@ void Lobby::Expire()
     {
         uint64_t id = it->first;
         if (clock - it->second.seen < GONE_AFTER) { ++it; continue; }
-        Line gone = About(id, " left, so the force-apply is off");
+        Line gone = About(id, " left, so nobody's settings are replaced");
         bool owner = force.offer && force.offer->from == id && !force.mine;
         inbox.Drop(id, "its sender left");
         Log(IdOf(id) + " is gone: not heard from for " + std::to_string(GONE_AFTER / 1000) + " seconds");
         it = peers.erase(it);
-        had.erase(id);
+        given.erase(id);
         if (force.phase == Phase::Voting && (owner || force.votes.count(id))) EndForce(gone, force.mine);
     }
 }
@@ -166,7 +165,7 @@ void Lobby::Upload(const OfferPtr& offer, bool isForce, uint64_t to)
     Log(Named(offer->id, isForce) + (to == EVERYONE ? "" : " to " + IdOf(to)) + " going out: " + std::to_string(offer->fields.size()) + " fields, " + Size(data.size(), Hash(data)));
     if (bulk.empty()) bulkTotal = 0;
     size_t before = bulk.size();
-    bulk.emplace_back(to, begin + offer->note);
+    bulk.emplace_back(to, begin);
     for (size_t at = 0, index = 0; at < data.size(); at += CHUNK_BYTES, index++)
     {
         std::string chunk = Head(CHUNK, offer->id);
@@ -174,11 +173,6 @@ void Lobby::Upload(const OfferPtr& offer, bool isForce, uint64_t to)
         bulk.emplace_back(to, chunk + data.substr(at, CHUNK_BYTES));
     }
     bulkTotal += bulk.size() - before;
-    if (to != EVERYONE) return;
-    Keep(offer);
-    if (isForce) return;
-    Lay(*offer, &shared);
-    if (!offer->part) EveryoneHas();
 }
 
 void Lobby::Keep(const OfferPtr& offer)
@@ -187,13 +181,7 @@ void Lobby::Keep(const OfferPtr& offer)
     if (sent.size() > SENT_KEPT) sent.erase(sent.begin());
 }
 
-void Lobby::EveryoneHas() { for (auto& p : peers) had.insert(p.first); }
-
-uint64_t Lobby::Behind() const
-{
-    if (!shared.empty()) for (auto& p : peers) if (!had.count(p.first)) return p.first;
-    return 0;
-}
+void Lobby::AllHave(const preset::Fields& fields) { for (auto& p : peers) given[p.first] = fields; }
 
 /* A player missed a piece of a send: it goes out to them once more. */
 void Lobby::OnLost(uint64_t from, uint32_t id)
@@ -217,28 +205,18 @@ std::string Lobby::CannotSend(const preset::Fields& fields) const
 {
     if (!in || peers.empty()) return "Nobody else is here";
     if (!bulk.empty()) return "Still sending the last one";
-    if (force.phase != Phase::None) return "A force-apply is under way";
+    if (force.phase != Phase::None) return "Everyone is being asked to use one player's settings: that comes first";
     return Refusal(fields);
 }
 
-std::string Lobby::CatchUp(uint64_t peer, const preset::Fields& fields)
+std::string Lobby::SendChanges(const preset::Fields& fields, bool part, uint64_t to)
 {
-    if (fields.empty()) { had.insert(peer); return ""; }
     std::string why = CannotSend(fields);
     if (!why.empty()) return why;
-    OfferPtr offer = std::make_shared<Offer>(Offer{nextId++, 0, name, fields, false, ""});
-    had.insert(peer);
+    OfferPtr offer = std::make_shared<Offer>(Offer{nextId++, 0, name, fields, part});
     Keep(offer);
-    Upload(offer, false, peer);
-    Say(About(peer, " came later, so they get your changes too"));
-    return "";
-}
-
-std::string Lobby::SendChanges(const preset::Fields& fields, bool part, const std::string& note)
-{
-    std::string why = CannotSend(fields);
-    if (!why.empty()) return why;
-    Upload(std::make_shared<Offer>(Offer{nextId++, 0, name, fields, part, preset::Clean(note, MAX_NOTE)}), false);
+    Upload(offer, false, to);
+    for (auto& p : peers) if (to == EVERYONE || to == p.first) Lay(*offer, &given[p.first]);
     return "";
 }
 
@@ -250,9 +228,10 @@ std::string Lobby::AskForce(const preset::Fields& fields)
     force.phase = Phase::Voting;
     force.mine = true;
     force.started = clock;
-    force.offer = std::make_shared<Offer>(Offer{nextId++, 0, name, fields, false, ""});
+    force.offer = std::make_shared<Offer>(Offer{nextId++, 0, name, fields, false});
     forced.insert(force.offer->id);
     for (auto& p : peers) force.votes[p.first] = Vote::Waiting;
+    Keep(force.offer);
     Upload(force.offer, true);
     return "";
 }
@@ -272,7 +251,7 @@ void Lobby::ForceTick()
     if (force.phase != Phase::Voting) return;
     if (clock - force.started > VOTE_MOST + (force.mine ? 0 : GONE_AFTER))
     {
-        std::string text = "Not everyone answered, so the force-apply is off";
+        std::string text = "Not everyone answered, so nothing changes";
         EndForce(force.mine ? Line(text, text + " (no answer from " + Waiting() + ")") : Line(text), force.mine);
         return;
     }
@@ -283,8 +262,7 @@ void Lobby::ForceTick()
     if (!all || !bulk.empty() || clock - force.started < VOTE_LEAST) return;
     urgent.emplace_back(EVERYONE, Head(GO, force.offer->id));
     force.phase = Phase::Apply;
-    shared = force.offer->fields;
-    EveryoneHas();
+    AllHave(force.offer->fields);
     for (auto& v : force.votes) force.done[v.first] = false;
     Say({"Everyone agreed", ForceId() + " goes ahead: everyone agreed, " + std::to_string(force.votes.size()) + " asked"});
 }
@@ -297,20 +275,20 @@ void Lobby::Answer(bool yes)
     std::string vote = Head(VOTE, force.offer->id);
     vote += (char)(yes ? 1 : 0);
     urgent.emplace_back(force.offer->from, vote);
-    if (!yes) EndForce("You refused the force-apply", false);
+    if (!yes) EndForce("You refused: your settings stay as they are", false);
 }
 
 void Lobby::StopForce()
 {
-    if (force.phase == Phase::Voting && force.mine) EndForce("You called the force-apply off", true);
+    if (force.phase == Phase::Voting && force.mine) EndForce("You called it off: nothing changes", true);
     else if (force.phase == Phase::Apply) { Log(ForceId() + " is closed"); force = Force(); }
 }
 
 void Lobby::ForceApplied()
 {
     if (force.phase != Phase::Apply || force.mine) return;
-    bases[force.offer->from] = shared = force.offer->fields;
-    EveryoneHas();
+    bases[force.offer->from] = force.offer->fields;
+    AllHave(force.offer->fields);
     urgent.emplace_back(force.offer->from, Head(DONE, force.offer->id));
     Line done("Done: you now play with the shared settings", ForceId() + " is applied here");
     force = Force();
@@ -325,11 +303,22 @@ void Lobby::Dismiss(const OfferPtr& offer)
     offers.erase(found);
 }
 
-void Lobby::Merged(const OfferPtr& offer)
+/* The keys a merge left as they were, a line each; one line of "*" when they are too many for a message. */
+static std::string KeptList(const std::set<std::string>& keys)
+{
+    std::string out;
+    for (auto& key : keys) out += key + "\n";
+    return out.size() <= CHUNK_BYTES ? out : "*\n";
+}
+
+void Lobby::Merged(const OfferPtr& offer, const std::set<std::string>& notTaken)
 {
     Lay(*offer, &bases[offer->from]);
+    /* A value kept against theirs is news to them once and no more, or two players who keep their own would send for ever. */
+    preset::Fields& has = given[offer->from];
+    for (auto& f : offer->fields) if (!notTaken.count(f.first)) has[f.first] = f.second; else has.insert(f);
     Log(Named(offer->id, false) + " from " + IdOf(offer->from) + " is merged here");
-    if (peers.count(offer->from)) urgent.emplace_back(offer->from, Head(MERGED, offer->id));
+    if (peers.count(offer->from)) urgent.emplace_back(offer->from, Head(MERGED, offer->id) + KeptList(notTaken));
     Dismiss(offer);
 }
 
@@ -355,11 +344,11 @@ void Lobby::Received(uint64_t from, const Transfer& t)
         return;
     }
     Log(what + " is here: " + std::to_string(fields.size()) + " fields, " + Size(t.data.size(), t.hash));
-    OfferPtr offer = std::make_shared<Offer>(Offer{t.id, from, NameOf(from), std::move(fields), (t.flags & PART) != 0, t.note});
+    OfferPtr offer = std::make_shared<Offer>(Offer{t.id, from, NameOf(from), std::move(fields), (t.flags & PART) != 0});
     if (!t.Force())
     {
         offers[from] = offer;
-        Say(About(from, " sent " + std::to_string(offer->fields.size()) + " changes"));
+        Say(About(from, " sent " + std::to_string(offer->fields.size()) + (offer->fields.size() == 1 ? " change" : " changes")));
         return;
     }
     if (force.phase != Phase::None)
@@ -373,7 +362,7 @@ void Lobby::Received(uint64_t from, const Transfer& t)
     force.phase = Phase::Voting;
     force.started = clock;
     force.offer = offer;
-    Say(About(from, " asks to force-apply their settings to everyone"));
+    Say(About(from, " wants everyone to use their settings"));
 }
 
 void Lobby::OnBegin(uint64_t from, uint32_t id, const std::string& body)
@@ -410,32 +399,51 @@ void Lobby::OnForceStep(uint64_t from, uint32_t id, uint8_t type)
     }
     if (type == STOP) inbox.Drop(from, "its sender called it off");
     if (force.mine || force.phase != Phase::Voting || !ForceIs(id, from)) return;
-    if (type == STOP) { EndForce("The force-apply is off: not everyone agreed", false); return; }
+    if (type == STOP) { EndForce("Not everyone agreed, so nothing changes", false); return; }
     if (force.own != Vote::Yes) { Log("the go-ahead for " + ForceId() + " is ignored: this player has not agreed"); return; } /* nobody's word but this player's */
     force.phase = Phase::Apply;
     Say({"Everyone agreed", ForceId() + " goes ahead: everyone agreed"});
 }
 
-void Lobby::OnMerged(uint64_t from, uint32_t id)
+/* What they kept of their own does not go into the base: it would look like settled here, and theirs would then replace
+ * this player's value unasked. */
+void Lobby::OnMerged(uint64_t from, uint32_t id, const std::string& kept)
 {
     auto offer = sent.find(id);
     if (offer == sent.end()) return;
-    Lay(*offer->second, &bases[from]);
+    if (kept.empty()) Lay(*offer->second, &bases[from]);
+    else if (kept != "*\n")
+        for (auto& f : offer->second->fields)
+            if (("\n" + kept).find("\n" + f.first + "\n") == std::string::npos) bases[from][f.first] = f.second;
     Say({NameOf(from) + " merged your changes", IdOf(from) + " merged send " + std::to_string(id)});
+}
+
+static bool Has(const preset::Fields& fields, const std::string& key, const std::string& value)
+{
+    auto found = fields.find(key);
+    return found != fields.end() && preset::SameValue(found->second.value, value);
 }
 
 bool Lobby::Sent(const std::string& key, const std::string& value) const
 {
-    auto then = shared.find(key);
-    return then != shared.end() && preset::SameValue(then->second.value, value);
+    return std::all_of(peers.begin(), peers.end(), [&](auto& p) { auto g = given.find(p.first); return g != given.end() && Has(g->second, key, value); });
+}
+
+size_t Lobby::UnsentTo(uint64_t peer, const preset::Fields& mine) const
+{
+    auto found = given.find(peer);
+    if (found == given.end()) return mine.size();
+    size_t n = 0;
+    for (auto& f : mine) n += !Has(found->second, f.first, f.second.value);
+    for (auto& f : found->second) n += !mine.count(f.first);
+    return n;
 }
 
 size_t Lobby::Unsent(const preset::Fields& mine) const
 {
-    size_t n = 0;
-    for (auto& f : mine) n += !Sent(f.first, f.second.value);
-    for (auto& f : shared) n += !mine.count(f.first);
-    return n;
+    size_t most = 0;
+    for (auto& p : peers) most = std::max(most, UnsentTo(p.first, mine));
+    return most;
 }
 
 void Lobby::OnHello(uint64_t from, const std::string& body)
@@ -478,7 +486,7 @@ void Lobby::Message(uint64_t from, const void* data, size_t bytes, uint64_t now)
     case BEGIN: OnBegin(from, id, body); break;
     case CHUNK: OnChunk(from, id, body); break;
     case LOST: OnLost(from, id); break;
-    case MERGED: OnMerged(from, id); break;
+    case MERGED: OnMerged(from, id, body); break;
     case VOTE: OnVote(from, id, body == std::string(1, '\1')); break;
     case GO: case STOP: case DONE: OnForceStep(from, id, type); break;
     default: break;

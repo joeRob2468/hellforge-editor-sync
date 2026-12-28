@@ -46,6 +46,8 @@ public:
     bool Button(float x, float y, float w, const std::string& label, Style style = Style::Normal, float h = BUTTON);
     /* A small choice: filled when it is the one chosen. */
     bool Pick(float x, float y, float w, const std::string& label, bool chosen, float h = 22);
+    /* A press that is not a page's main one: words, underlined under the mouse. x is its right end with HF_ALIGN_RIGHT. */
+    bool Link(float x, float y, const std::string& label, uint32_t align = HF_ALIGN_LEFT);
     bool Check(float x, float y, bool on, bool some = false);
     void Type(Entry& entry, float x, float y, float w, const char* hint, size_t most);
     void Clip(float x, float y, float w, float h);

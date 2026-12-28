@@ -63,13 +63,12 @@ bool Inbox::Begin(uint64_t from, uint32_t id, const std::string& body, bool mute
 {
     Drop(from, "its sender began another");
     dropped[from] = id; /* until its start is found good */
-    if (body.size() < 9 || body.size() > 9 + MAX_NOTE) { log(Named(id, false) + " from " + IdOf(from) + " dropped: its start cannot be read"); return false; }
+    if (body.size() < 9) { log(Named(id, false) + " from " + IdOf(from) + " dropped: its start cannot be read"); return false; }
     Transfer t;
     t.id = id;
     t.flags = (uint8_t)body[0];
     t.total = Get32(body, 1);
     t.hash = Get32(body, 5);
-    t.note = preset::Clean(body.substr(9), MAX_NOTE);
     t.last = now;
     std::string what = Named(id, t.Force()) + " from " + IdOf(from);
     if (t.total == 0 || t.total > preset::MAX_BYTES)

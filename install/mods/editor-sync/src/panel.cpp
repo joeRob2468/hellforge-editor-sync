@@ -25,7 +25,7 @@ void Panel::Go(View to)
     scroll = ui::Scroll();
     search = ui::Entry();
     show = Show::All;
-    arranged = forceArmed = staleOk = note.focus = false;
+    arranged = forceArmed = staleOk = false;
 }
 
 /* ---- this player's changes ---- */
@@ -210,7 +210,7 @@ void Panel::ForceLinked()
         working = false;
         if (lobby.Current().offer != agreed) return;
         if (!ok) { Say(why); ForceByHand(); return; }
-        Apply(editor_link::APPLY_INSTEAD, "Before a force-apply", agreed->fields, {}, Line(agreed->name, IdOf(agreed->from)) + "'s settings are applied and saved", [this, agreed](bool applied) {
+        Apply(editor_link::APPLY_INSTEAD, "Before using another player's", agreed->fields, {}, Line(agreed->name, IdOf(agreed->from)) + "'s settings are applied and saved", [this, agreed](bool applied) {
             if (lobby.Current().offer != agreed) return;
             if (applied) lobby.ForceApplied(); else ForceByHand();
         });
@@ -247,13 +247,12 @@ void Panel::Agree()
 
 void Panel::Send(bool force, bool chosen)
 {
-    Log(force ? "REQUEST FORCE-APPLY pressed twice" : chosen ? "SEND CHOSEN pressed" : "SEND ALL pressed");
+    Log(force ? "REQUEST FORCE-APPLY pressed twice" : chosen ? "SEND CHOSEN pressed" : "SEND pressed");
     auto send = [this, force, chosen] {
         preset::Fields fields;
         for (auto& f : mine.fields) if (!chosen || picked.count(f.first)) fields.insert(f);
-        std::string why = force ? lobby.AskForce(fields) : lobby.SendChanges(fields, fields.size() != mine.fields.size(), note.text);
+        std::string why = force ? lobby.AskForce(fields) : lobby.SendChanges(fields, fields.size() != mine.fields.size());
         if (!why.empty()) { Say(why); return; }
-        note = ui::Entry();
         Go(View::Lobby);
     };
     if (mine.live) WithChanges(send); else send();
@@ -266,6 +265,7 @@ void Panel::StartReview(const lobby::OfferPtr& which)
     Go(View::Review);
     offer = which;
     plan = merge::Plan();
+    show = Show::Conflicts;
     Compare();
     mineAge = 1e9f; /* read again at once, which compares again */
     numbered = false;
@@ -274,7 +274,7 @@ void Panel::StartReview(const lobby::OfferPtr& which)
 /* The merge is in: its fields are the base with its sender from now on. */
 void Panel::FinishMerge()
 {
-    if (offer) lobby.Merged(offer);
+    if (offer) lobby.Merged(offer, plan.NotTaken());
     offer.reset();
     Go(View::Lobby);
 }
@@ -335,47 +335,59 @@ void Panel::PressMerge()
 
 /* ---- by themselves, for players who switched it on ---- */
 
-/* A trusted player's changes where this player has none of their own; what conflicts waits for a review. */
+/* A synced player's changes where this player has none of their own; what conflicts waits for a review. */
 void Panel::AutoMerge()
 {
     if (working || reading || view == View::Review || status.hostStats || !link.Found()) return;
     lobby::OfferPtr next;
-    for (auto& o : lobby.Offers()) if (trusted.count(o.first) && !autoTried.count(o.second)) next = o.second;
+    for (auto& o : lobby.Offers()) if (synced.count(o.first) && !autoTried.count(o.second)) next = o.second;
     if (!next) return;
     autoTried.insert(next);
     WithChanges([this, next] {
         auto still = lobby.Offers().find(next->from);
-        if (still == lobby.Offers().end() || still->second != next || !trusted.count(next->from) || view == View::Review) { autoTried.erase(next); return; }
+        if (still == lobby.Offers().end() || still->second != next || !synced.count(next->from) || view == View::Review) { autoTried.erase(next); return; }
         merge::Plan of = merge::Compare(mine.fields, next->fields, lobby.Base(next->from), next->part);
         int open = of.Unresolved();
-        Log("AUTO-MERGE is on");
+        Log("SYNC is on");
         LogMerge(*next, of);
         preset::Fields taken = of.Taken();
-        if (taken.empty()) { if (open == 0) lobby.Merged(next); return; }
+        if (taken.empty()) { if (open == 0) lobby.Merged(next, of.NotTaken()); return; }
         Line done = Line(next->name, IdOf(next->from)) + "'s changes are merged and saved";
         if (open > 0) done = done + ", " + Count((size_t)open, "conflict") + " left for you";
-        Apply(editor_link::APPLY_OFTEN, "Before AUTO-MERGE", taken, {}, done, [this, next, open](bool ok) { if (ok && open == 0) lobby.Merged(next); });
+        Apply(editor_link::APPLY_OFTEN, "Before SYNC", taken, {}, done, [this, next, open, kept = of.NotTaken()](bool ok) { if (ok && open == 0) lobby.Merged(next, kept); });
     });
+}
+
+/* A synced player who does not have this player's changes as last read, 0 none. */
+uint64_t Panel::Behind() const
+{
+    if (mine.live && mine.any)
+        for (uint64_t id : synced) if (lobby.Peers().count(id) && lobby.UnsentTo(id, mine.fields) > 0) return id;
+    return 0;
 }
 
 void Panel::SendIfChanged()
 {
-    bool changed = mine.any && lobby.Unsent(mine.fields) > 0;
-    uint64_t late = lobby.Behind();
-    if (!changed && late == 0) return;
-    std::string why = changed ? lobby.SendChanges(mine.fields) : lobby.CatchUp(late, mine.fields);
-    Log(why.empty() ? "AUTO-SEND sends the changes" : "AUTO-SEND waits: " + why);
-    if (!why.empty()) autoAt = now + 5000;
+    uint64_t to = Behind();
+    if (to == 0) return;
+    std::string why = lobby.SendChanges(mine.fields, false, to);
+    if (why != autoWhy || why.empty()) Log(why.empty() ? "SYNC sends the changes to " + IdOf(to) : "SYNC waits: " + why);
+    autoWhy = why;
+    autoAt = now + (why.empty() ? 200 : 5000); /* the next player, or the same again */
 }
 
 /* A moment after the last APPLY, so a row of them goes out as one. */
 void Panel::AutoSend()
 {
-    if (!autoSend || working || reading || status.hostStats || lobby.Peers().empty() || !link.Found()) return;
+    if (synced.empty() || working || reading || status.hostStats || !link.Found()) return;
     uint32_t number = 0;
     if (!link.Changes(&number)) { if (autoAt == 0) autoAt = now + 5000; }
     else if (number != autoNumber) { autoNumber = number; autoAt = now + 2000; }
-    if (autoAt == 0 && lobby.Behind() != 0) autoAt = now + 2000;
+    if (autoAt == 0 && now >= autoLook) /* a player who came back lacks them too */
+    {
+        autoLook = now + 1000;
+        if (Behind() != 0) autoAt = now + 1000;
+    }
     if (autoAt == 0 || now < autoAt || lobby.Sending() >= 0 || lobby.Current().phase != lobby::Phase::None) return;
     autoAt = 0;
     WithChanges([this] { SendIfChanged(); });
@@ -393,7 +405,7 @@ bool Panel::TakeOpen()
 void Panel::Opened(bool isOpen)
 {
     open = isOpen;
-    note.focus = search.focus = scroll.held = false;
+    search.focus = scroll.held = false;
     if (!isOpen) { forceArmed = false; return; }
     mineAge = 1e9f; /* read again on the first frame */
     numbered = false;
@@ -404,7 +416,7 @@ void Panel::Tick(const Status& of, uint64_t at)
 {
     now = at;
     status = of;
-    if (!status.inLobby) { trusted.clear(); autoTried.clear(); autoSend = false; }
+    if (!status.inLobby) { synced.clear(); autoTried.clear(); }
     link.Poll(now);
     AskInEditor();
     const lobby::Force& f = lobby.Current();

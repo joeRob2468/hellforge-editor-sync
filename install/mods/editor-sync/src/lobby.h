@@ -27,7 +27,7 @@ struct Line
 using wire::IdOf;
 
 /* part: only some of the sender's changes, so what is not in it says nothing. */
-struct Offer { uint32_t id = 0; uint64_t from = 0; std::string name; preset::Fields fields; bool part = false; std::string note; };
+struct Offer { uint32_t id = 0; uint64_t from = 0; std::string name; preset::Fields fields; bool part = false; };
 using OfferPtr = std::shared_ptr<const Offer>;
 
 struct Peer { std::string name, version; uint64_t seen = 0; };
@@ -65,15 +65,14 @@ public:
     void Message(uint64_t from, const void* data, size_t bytes, uint64_t now);
 
     /* These return "" or why not. */
-    std::string SendChanges(const preset::Fields& fields, bool part = false, const std::string& note = "");
-    /* For a player who came after the last send of everything: the same to them alone. */
-    std::string CatchUp(uint64_t peer, const preset::Fields& fields);
+    std::string SendChanges(const preset::Fields& fields, bool part = false, uint64_t to = EVERYONE);
     std::string AskForce(const preset::Fields& fields);
     void Answer(bool yes);
     void StopForce(); /* the asker's vote, or an agreed one's panel */
     void ForceApplied();
-    /* The offer was merged (its fields are now the base with its sender) or put away. */
-    void Merged(const OfferPtr& offer);
+    /* The offer was merged (its fields are now the base with its sender) or put away. notTaken: where this player kept
+     * another value. */
+    void Merged(const OfferPtr& offer, const std::set<std::string>& notTaken = {});
     void Dismiss(const OfferPtr& offer);
 
     /* A muted player's offers are dropped and their force-applies refused, until this player leaves the lobby. */
@@ -85,11 +84,10 @@ public:
     const Force& Current() const { return force; }
     const preset::Fields& Base(uint64_t peer) const;
     std::string NameOf(uint64_t peer) const;
-    /* How many of these fields are not as this player last sent them, or as a force-apply last left everyone. */
+    /* How many of these fields one player, or the one who lacks most, does not have like this; a reset one they were told of counts. */
+    size_t UnsentTo(uint64_t peer, const preset::Fields& mine) const;
     size_t Unsent(const preset::Fields& mine) const;
     bool Sent(const std::string& key, const std::string& value) const;
-    /* A player who came after the last send of everything, 0 none. */
-    uint64_t Behind() const;
     /* 0 to 1 while an offer goes out, else -1. */
     float Sending() const;
     /* The last thing that happened, for the panel; the number changes with each. */
@@ -110,8 +108,8 @@ private:
     std::map<uint64_t, preset::Fields> bases;
     std::map<uint32_t, OfferPtr> sent; /* the last few, for the merge of one sent before the newest */
     std::set<uint32_t> forced; /* which of the sends were force-applies: one that is over is not sent again */
-    preset::Fields shared;
-    std::set<uint64_t> muted, had; /* had: the players here at the last send of everything */
+    std::map<uint64_t, preset::Fields> given; /* what each player has of this one's: sent to them, or taken from them */
+    std::set<uint64_t> muted;
     Force force;
     std::deque<std::pair<uint64_t, std::string>> urgent, bulk;
     size_t bulkTotal = 0;
@@ -127,7 +125,7 @@ private:
     std::string ForceId() const;
     std::string CannotSend(const preset::Fields& fields) const;
     void Keep(const OfferPtr& offer);
-    void EveryoneHas();
+    void AllHave(const preset::Fields& fields);
     std::string Waiting() const;
     void Leave();
     void Expire();
@@ -143,7 +141,7 @@ private:
     void OnChunk(uint64_t from, uint32_t id, const std::string& body);
     void OnLost(uint64_t from, uint32_t id);
     void Stranger(uint64_t from);
-    void OnMerged(uint64_t from, uint32_t id);
+    void OnMerged(uint64_t from, uint32_t id, const std::string& kept);
     void OnVote(uint64_t from, uint32_t id, bool yes);
     void OnForceStep(uint64_t from, uint32_t id, uint8_t type);
     bool ForceIs(uint32_t id, uint64_t owner) const;

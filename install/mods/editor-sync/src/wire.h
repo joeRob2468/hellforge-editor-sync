@@ -11,7 +11,7 @@ namespace wire
 /* A message: 'E' 'S', the protocol, its type, an id (u32), then the type's own bytes. */
 constexpr uint8_t PROTOCOL = 2;
 enum Type : uint8_t { HELLO = 1, BEGIN, CHUNK, MERGED, VOTE, GO, STOP, DONE, LOST };
-constexpr size_t HEADER = 8, CHUNK_BYTES = 960, MAX_NOTE = 80;
+constexpr size_t HEADER = 8, CHUNK_BYTES = 960;
 enum Flag : uint8_t { FORCE = 1, PART = 2 }; /* a BEGIN's: a force-apply; only some of the sender's changes */
 
 void Put32(std::string& out, uint32_t v);
@@ -26,7 +26,7 @@ struct Transfer
     uint32_t id = 0, hash = 0, next = 0;
     uint8_t flags = 0;
     size_t total = 0;
-    std::string note, data;
+    std::string data;
     uint64_t last = 0; /* when its newest piece came */
     bool Force() const { return (flags & FORCE) != 0; }
 };

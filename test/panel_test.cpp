@@ -150,6 +150,7 @@ struct World
     bool Click(int who, const std::string& label, int nth = 0)
     {
         Look(who);
+        if (label.compare(0, 5, "AGREE") == 0) { Run(1); Look(who); } /* it takes no press as it comes up */
         const Drawn* at = Find(label, nth);
         if (at == nullptr) return false;
         HfInput in = Input();
@@ -157,6 +158,15 @@ struct World
         Frame(who, in);
         Look(who);
         return true;
+    }
+    /* The mouse on this text, nothing pressed. */
+    void Point(int who, const std::string& label)
+    {
+        Look(who);
+        const Drawn* at = Find(label);
+        HfInput in = Input();
+        if (at != nullptr) { in.x = at->x; in.y = at->y; }
+        Frame(who, in);
     }
     void Type(int who, const std::string& keys)
     {
@@ -182,7 +192,7 @@ static void TestMerge()
     a.desk.Set("1", "90"); a.desk.Set("2", "1200");
     b.desk.Set("1", "75"); b.desk.Set("9", "3");
     w.Look(1);
-    Check(Saw("2 changes in F8") && Saw("Kay-Steam"), "my changes come from the editor, the other player is listed");
+    Check(Saw("SEND ALL 2 CHANGES") && Saw("Kay-Steam"), "my changes come from the editor, the other player is listed");
     int reads = b.desk.reads;
     for (int i = 0; i < 100; i++) w.Frame(1, w.Input());
     Check(b.desk.reads == reads, "they are not read again while nothing changes");
@@ -190,14 +200,19 @@ static void TestMerge()
     w.Look(1);
     Check(b.desk.reads == reads + 1, "and once when something does");
     Check(w.Click(0, "SEND ALL"), "SEND ALL is there");
+    w.Run(1);
+    w.Look(0);
+    Check(Saw("ALL SENT"), "and says when there is nothing new");
     w.Run(2);
     w.Look(1);
     Check(Saw("Kay-Steam sent 2 changes"), "the offer is in the list");
     w.Click(1, "REVIEW", 0);
-    Check(Saw("CONFLICT") && Saw("Decide 1 conflict first"), "review is open");
+    Check(Saw("Decide 1 conflict first") && Saw("90") && !Saw("1200") && Saw("1 more merges by itself"), "review shows the conflict alone, the rest in a line");
+    w.Click(1, "SHOW");
+    Check(Saw("CONFLICT") && Saw("1200") && Saw("HIDE"), "SHOW shows the rest");
     w.Click(1, "MERGE");
     Check(b.desk.over == 0, "no merge while a conflict is open");
-    w.Click(1, "CONFLICTS: ALL THEIRS");
+    w.Click(1, "THEIRS", 1);
     b.desk.saved["9"].value = "4"; /* without a new number: it changes between the last look and the press */
     w.Click(1, "MERGE");
     Check(b.desk.over == 0 && Saw("Your own changes moved on"), "my change moved on after the review: asked to look again");
@@ -218,19 +233,15 @@ static void TestMerge()
 
     a.desk.saved.erase("2"); a.desk.number++;
     w.Look(0);
-    w.Click(0, "SEND ALL");
+    w.Click(0, "SEND 1 CHANGE");
     w.Run(2);
     w.Click(1, "REVIEW");
-    Check(Saw("THEY RESET"), "a field they reset is shown");
+    Check(!Saw("THEY RESET") && Saw("stays yours"), "a field they reset is counted");
+    w.Click(1, "SHOW");
+    Check(Saw("THEY RESET"), "and shown on demand");
     w.Click(1, "MERGE");
     w.Run(1);
     Check(b.desk.saved.count("2") == 1, "and mine stays unless I say so");
-    w.Click(0, "SEND ALL");
-    w.Run(2);
-    w.Click(1, "REVIEW");
-    b.desk.newer = false;
-    w.Look(1);
-    b.desk.newer = true;
 }
 
 static void TestReset()
@@ -245,9 +256,10 @@ static void TestReset()
     w.Click(1, "MERGE");
     w.Run(1);
     a.desk.saved.erase("2"); a.desk.number++;
-    w.Click(0, "SEND ALL");
+    w.Click(0, "SEND 1 CHANGE");
     w.Run(2);
     w.Click(1, "REVIEW");
+    w.Click(1, "SHOW");
     b.desk.newer = false;
     w.Look(1);
     Check(Saw("reset it in F8 to match"), "an editor that cannot reset a field: said so");
@@ -268,27 +280,22 @@ static void TestChoose()
     a.desk.Set("damage", "1"); a.desk.Set("recoil", "2"); a.desk.Set("ammo", "3");
     w.Look(0);
     w.Click(0, "CHOOSE WHAT TO SEND");
-    Check(Saw("SEND 3 CHOSEN") && Saw("3 of 3"), "it opens with everything not sent yet");
-    w.Click(0, "CHOOSE NONE");
+    Check(Saw("SEND 3 CHOSEN") && Saw("3 of 3") && !Saw("Search"), "it opens with everything not sent yet, a short list without a search");
+    w.Click(0, "NONE OF THEM");
     Check(Saw("SEND 0 CHOSEN"), "none");
-    w.Click(0, "Search");
-    w.Type(0, "RECO");
-    Check(Saw("recoil") && !Saw("damage"), "the search finds by what is typed");
     const Drawn* row = World::Find("recoil");
     HfInput in = w.Input();
     in.x = row ? row->x - 30 : -1; in.y = row ? row->y : -1; in.pressed = in.down = HF_MOUSE_LEFT;
     w.Frame(0, in);
     w.Look(0);
     Check(Saw("SEND 1 CHOSEN"), "one is ticked");
-    w.Click(0, "Add a note");
-    w.Type(0, "LESS KICK\b");
     w.Click(0, "SEND 1 CHOSEN");
     w.Run(2);
     w.Look(1);
-    Check(b.lobby.Offers().size() == 1 && b.lobby.Offers().at(1)->part && b.lobby.Offers().at(1)->note == "less kic", "only that goes out, with the note");
-    Check(Saw("sent 1 change, part of theirs") && Saw("\"less kic\""), "and shows as a part");
+    Check(b.lobby.Offers().size() == 1 && b.lobby.Offers().at(1)->part, "only that goes out");
+    Check(Saw("sent 1 change, part of theirs"), "and shows as a part");
     w.Look(0);
-    Check(Saw("2 changes not sent yet"), "the rest is still to send");
+    Check(Saw("SEND ALL 3 CHANGES"), "the rest is still to send");
 }
 
 static void TestForce()
@@ -298,8 +305,16 @@ static void TestForce()
     a.desk.Set("5", "1");
     b.desk.Set("6", "1"); b.desk.Set("5", "3");
     w.Look(0);
-    w.Click(0, "REQUEST FORCE-APPLY");
-    Check(a.lobby.Current().phase == lobby::Phase::None && w.Click(0, "ASK EVERYONE NOW?"), "asking takes two presses");
+    w.Click(0, "MAKE EVERYONE USE MINE");
+    Check(a.lobby.Current().phase == lobby::Phase::None && w.Click(0, "ASK THEM NOW"), "asking takes two presses");
+    w.Look(1);
+    Check(Saw("Kay-Steam wants everyone to use their settings"), "the other player is asked");
+    w.Click(1, "REFUSE");
+    w.Run(1);
+    w.Click(0, "MAKE EVERYONE USE MINE");
+    Check(Saw("only if all of them agree") && w.Click(0, "CANCEL") && !Saw("ASK THEM NOW"), "CANCEL takes the first press back");
+    w.Click(0, "MAKE EVERYONE USE MINE");
+    w.Click(0, "ASK THEM NOW");
     w.Run(2);
     w.Click(1, "SEE WHAT CHANGES");
     Check(Saw("TO DEFAULT") && Saw("REPLACED") && Saw("What Kay-Steam's settings would change for you"), "the preview says what would change");
@@ -314,8 +329,8 @@ static void TestForce()
 
     a.lobby.StopForce();
     b.desk.refuse = true;
-    w.Click(0, "REQUEST FORCE-APPLY");
-    w.Click(0, "ASK EVERYONE NOW?");
+    w.Click(0, "MAKE EVERYONE USE MINE");
+    w.Click(0, "ASK THEM NOW");
     w.Run(2);
     w.Click(1, "AGREE");
     w.Run(8);
@@ -326,8 +341,8 @@ static void TestForce()
     b.desk.refuse = false;
     b.desk.stuck = "5";
     w.Run(1);
-    w.Click(0, "REQUEST FORCE-APPLY");
-    w.Click(0, "ASK EVERYONE NOW?");
+    w.Click(0, "MAKE EVERYONE USE MINE");
+    w.Click(0, "ASK THEM NOW");
     w.Run(2);
     w.Click(1, "AGREE");
     w.Run(8);
@@ -343,7 +358,7 @@ static void TestGap()
     b.desk.leftOut = {"Bile Titan \xC2\xB7 Family", "Patrol \xC2\xB7 Size"};
     b.desk.number++;
     w.Look(1);
-    Check(Saw("2 more changes can't be sent or backed up") && Logged(b, "2 changes cannot be sent or backed up: Bile Titan"), "they are counted on the panel and named in the log");
+    Check(!Saw("backed up") && Logged(b, "2 changes cannot be sent or backed up: Bile Titan"), "without a vote only the log names them");
     a.lobby.AskForce(a.desk.saved);
     w.Run(2);
     w.Look(1);
@@ -354,7 +369,7 @@ static void TestGap()
     w.Look(1);
     Check(w.Click(1, "AGREE AND LOSE 2"), "the button says so");
     w.Run(8);
-    Check(b.desk.instead == 1 && b.desk.backup == "Before a force-apply", "the second one agrees");
+    Check(b.desk.instead == 1 && b.desk.backup == "Before using another player's", "the second one agrees");
     a.lobby.StopForce();
     w.Close(1);
     b.desk.leftOut = {"Patrol \xC2\xB7 Size"};
@@ -363,7 +378,7 @@ static void TestGap()
     w.Run(10);
     a.lobby.AskForce(a.desk.saved);
     w.Run(2);
-    Check(b.desk.bar.text.find("You would lose 1 change, 1 for good (no backup). Kay-Steam asks") == 0, "and F8 says it too");
+    Check(b.desk.bar.text.find("You would lose 1 change, 1 for good (no backup). Kay-Steam wants") == 0, "and F8 says it too");
 }
 
 static void TestInEditor()
@@ -372,9 +387,9 @@ static void TestInEditor()
     Player &a = w[0], &b = w[1];
     a.desk.Set("1", "90"); b.desk.Set("1", "7");
     b.desk.f8 = true;
-    a.lobby.SendChanges(a.desk.saved, false, "try it");
+    a.lobby.SendChanges(a.desk.saved);
     w.Run(2);
-    Check(b.desk.bar.yes == "REVIEW" && b.desk.bar.yesClosesEditor && b.desk.bar.text.find("\"try it\"") != std::string::npos && !b.panel.WantsNotice(), "F8 open: asked there, no second notice");
+    Check(b.desk.bar.yes == "REVIEW" && b.desk.bar.yesClosesEditor && !b.panel.WantsNotice(), "F8 open: asked there, no second notice");
     uint32_t id = b.desk.bar.id;
     b.desk.press = 2;
     w.Run(1);
@@ -387,7 +402,7 @@ static void TestInEditor()
     Check(b.panel.TakeOpen() && !b.panel.TakeOpen(), "REVIEW opens the panel once");
     b.desk.f8 = false;
     w.Look(1);
-    Check(Saw("CONFLICT"), "on the review");
+    Check(Saw("Decide 1 conflict first"), "on the review");
     w.Close(1);
     b.desk.f8 = true;
     a.lobby.AskForce(a.desk.saved);
@@ -408,23 +423,23 @@ static void TestInEditor()
     Check(Logged(b, "panel: AGREE pressed in F8") && Logged(b, "panel: REFUSE pressed in F8") && Logged(b, "panel: LATER pressed in F8"), "the presses are logged");
 }
 
-static void TestAuto()
+static void TestSync()
 {
     World w(2);
     Player &a = w[0], &b = w[1];
     a.desk.Set("1", "1"); a.desk.Set("2", "1");
     b.desk.Set("2", "9");
     w.Run(1);
-    w.Click(0, "AUTO-SEND: OFF");
+    w.Click(0, "SYNC: OFF");
     w.Run(4);
-    Check(b.lobby.Offers().size() == 1 && b.desk.over == 0, "AUTO-SEND sends, and nothing is merged without a yes");
-    w.Click(1, "AUTO-MERGE: OFF");
-    w.Run(2);
-    Check(b.desk.over == 1 && b.desk.saved["1"].value == "1" && b.desk.saved["2"].value == "9", "AUTO-MERGE takes what does not conflict, and leaves what does");
-    Check(b.desk.often == 1 && b.desk.backup == "Before AUTO-MERGE", "with one named backup for all in a row");
-    Check(b.lobby.Offers().size() == 1, "the conflict waits for a review");
+    Check(b.lobby.Offers().size() == 1 && b.desk.over == 0, "SYNC sends, and nothing is merged without the other's yes");
+    w.Click(1, "SYNC: OFF");
+    w.Run(4);
+    Check(b.desk.over == 1 && b.desk.saved["1"].value == "1" && b.desk.saved["2"].value == "9", "theirs too: it takes what does not conflict, and leaves what does");
+    Check(b.desk.often == 1 && b.desk.backup == "Before SYNC", "with one named backup for all in a row");
+    Check(b.lobby.Offers().size() == 1 && a.lobby.Offers().size() == 1 && a.desk.saved["2"].value == "1", "the conflict waits for a review, on both sides");
     w.Click(1, "REVIEW");
-    w.Click(1, "CONFLICTS: ALL MINE");
+    w.Click(1, "MINE", 0);
     w.Click(1, "MERGE");
     w.Run(1);
     a.desk.Set("1", "2");
@@ -433,64 +448,89 @@ static void TestAuto()
     b.desk.Set("1", "50");
     w.Run(1);
     a.desk.Set("1", "3");
-    w.Run(6);
-    Check(b.desk.saved["1"].value == "50" && b.lobby.Offers().size() == 1, "one this player changed too is never overwritten");
-
-    World both(2);
-    for (int i : {0, 1}) { both.Click(i, i == 0 ? "AUTO-MERGE: OFF" : "AUTO-MERGE: OFF"); both.Click(i, "AUTO-SEND: OFF"); }
-    both[0].desk.Set("a", "1");
-    both.Run(8);
-    both[1].desk.Set("b", "1");
-    both.Run(8);
-    size_t lines = both[0].log.size();
-    both.Run(60);
-    Check(both[0].desk.saved.size() == 2 && both[1].desk.saved.size() == 2, "both ways: both have both");
-    Check(both[0].log.size() == lines, "and then it is quiet");
-    both.Click(0, "MUTE");
-    both[1].desk.Set("c", "1");
-    both.Run(8);
-    Check(!both[0].desk.saved.count("c"), "a muted player's changes do not merge");
+    w.Run(8);
+    Check(a.desk.saved["1"].value == "3" && b.desk.saved["1"].value == "50", "one both changed is never overwritten");
 }
 
-/* AUTO-SEND brings one who comes later up to date, and then is quiet. */
+/* All of them synced, each keeping their own value: it has to come to rest. */
+static void TestSyncRests()
+{
+    World w(3);
+    for (int i : {0, 1, 2}) for (int n : {0, 0}) { (void)n; w.Click(i, "SYNC: OFF"); }
+    w[0].desk.Set("a", "1");
+    w.Run(10);
+    w[1].desk.Set("b", "1");
+    w.Run(10);
+    Check(w[0].desk.saved.size() == 2 && w[1].desk.saved.size() == 2 && w[2].desk.saved.size() == 2, "three in sync: all have both");
+    for (int i : {0, 1, 2}) w[i].desk.Set("c", std::to_string(i + 5).c_str());
+    w.Run(10);
+    for (int round = 0; round < 6; round++)
+        for (int i : {0, 1, 2})
+        {
+            if (w[i].lobby.Offers().empty()) continue;
+            w.Click(i, "REVIEW");
+            if (Saw("MINE")) w.Click(i, "MINE", 0);
+            w.Click(i, "MERGE");
+            w.Run(5);
+        }
+    w.Run(10);
+    size_t lines = w[0].log.size() + w[1].log.size() + w[2].log.size();
+    w.Run(60);
+    Check(w[0].desk.saved["c"].value == "5" && w[1].desk.saved["c"].value == "6" && w[2].desk.saved["c"].value == "7", "each keeps their own");
+    Check(w[0].log.size() + w[1].log.size() + w[2].log.size() == lines, "and nothing goes round for ever");
+    w.Close(0);
+    w.Point(0, "Jay-Steam");
+    Check(Saw("MUTE"), "MUTE is there under the mouse");
+    w.Look(0);
+    Check(!Saw("MUTE"), "and only there");
+    w[0].lobby.Mute(2, true);
+    w[1].desk.Set("d", "1");
+    w.Run(8);
+    Check(!w[0].lobby.Offers().count(2) && w[2].desk.saved.count("d"), "a muted player's changes are dropped");
+    w.Look(0);
+    Check(Saw("UNMUTE"), "a muted player can be let back in");
+}
+
+/* A synced player who drops out and comes back gets the changes again; one who is not synced does not. */
 static void TestLate()
 {
     World w(3);
-    Player &a = w[0], &c = w[2];
-    std::unique_ptr<Player> away = std::move(w.players[2]);
-    w.players.pop_back();
+    Player &a = w[0], &b = w[1], &c = w[2];
     a.desk.Set("1", "1");
+    w.Click(0, "SYNC: OFF"); /* the first row's: player 2 */
+    w.Run(5);
+    Check(b.lobby.Offers().size() == 1 && c.lobby.Offers().empty(), "sent to the synced player alone");
+    std::unique_ptr<Player> away = std::move(w.players[1]);
+    w.players[1] = std::make_unique<Player>();
+    w.players[1]->lobby.send = [](uint64_t, const std::string&) { return true; };
     w.Run(20);
-    w.Click(0, "AUTO-SEND: OFF");
-    w.Run(4);
-    Check(a.lobby.Peers().size() == 1 && w[1].lobby.Offers().size() == 1, "sent to who is here");
+    Check(a.lobby.Peers().size() == 1, "they are gone");
+    b.lobby.Tick(w.now, false);
+    w.players[1] = std::move(away);
     int reads = a.desk.reads;
-    w.players.push_back(std::move(away));
     w.Run(8);
-    Check(c.lobby.Offers().size() == 1 && c.lobby.Offers().at(1)->fields.size() == 1, "one who came later has it too");
+    Check(b.lobby.Offers().size() == 1 && c.lobby.Offers().empty(), "back: they have it again");
     size_t lines = a.log.size();
     w.Run(30);
     Check(a.log.size() == lines && a.desk.reads <= reads + 2, "once, and then it is quiet");
 }
 
-/* A note as another keyboard types it. */
+/* The search as another keyboard types it. */
 static void TestTyping()
 {
     World w(2);
-    w[0].desk.Set("1", "1");
-    w.Click(0, "Add a note");
-    w.Type(0, "AB");
-    Check(Saw("ab"), "without a layout: plain letters");
-    w[0].panel.TypeWith([](uint32_t key) { return key == 'A' ? std::string("\xC3\x89") : key == 'B' ? std::string("Q!") : key == 'C' ? std::string("\x03") : std::string(); });
-    w.Type(0, "ABCA");
-    Check(Saw("ab\xC3\x89Q!\xC3\x89"), "with one: capitals, signs and accents, no control characters");
+    for (int i = 0; i < 20; i++) w[0].desk.Set(("Field" + std::to_string(i)).c_str(), "1");
+    w[0].desk.Set("\xC3\x89lan", "1");
+    w.Click(0, "CHOOSE WHAT TO SEND");
+    w.Click(0, "Search");
+    w.Type(0, "FIELD7");
+    Check(Saw("field7") && Saw("Field7") && !Saw("Field8"), "a long list has a search, in plain letters without a layout");
+    w.Type(0, "\b\b\b\b\b\b");
+    w[0].panel.TypeWith([](uint32_t key) { return key == 'A' ? std::string("\xC3\x89") : key == 'B' ? std::string("L") : key == 'C' ? std::string("\x03") : std::string(); });
+    w.Type(0, "ACB");
+    Check(Saw("\xC3\x89L") && Saw("\xC3\x89lan") && !Saw("Field8"), "with one: accents and capitals, no control characters");
     w.Type(0, "\b\b");
-    Check(Saw("ab\xC3\x89Q") && !Saw("ab\xC3\x89Q!"), "Backspace takes whole characters");
-    w.Type(0, std::string(90, 'A'));
-    w.Click(0, "SEND ALL");
-    w.Run(2);
-    const std::string note = w[1].lobby.Offers().begin()->second->note;
-    Check(note.size() <= wire::MAX_NOTE && note.compare(0, 5, "ab\xC3\x89Q") == 0, "it arrives, cut between characters");
+    Check(Saw("Field8"), "Backspace takes whole characters");
 }
 
 static void TestByHand()
@@ -504,7 +544,7 @@ static void TestByHand()
     g_export.name = "mine";
     g_export.fields["3"] = {"1", "x"};
     w.Look(1);
-    Check(Saw("Out of date") && !Saw("AUTO-MERGE") && !Saw("AUTO-SEND"), "without the API: the export, and nothing that needs it");
+    Check(Saw("Your export is out of date") && !Saw("SYNC: "), "without the API: the export, and nothing that needs it");
     w.Click(1, "REVIEW");
     w.Click(1, "MERGE WITHOUT EXPORT");
     Check(g_written.empty(), "an old export asks first");
@@ -529,6 +569,7 @@ static void TestLists()
     a.lobby.SendChanges(many);
     w.Run(4);
     w.Click(1, "REVIEW");
+    w.Click(1, "SHOW");
     Check(World::Find("Item 199") && World::Find("Item 199")->y < World::Find("Item 100")->y, "an item with a conflict comes first");
     Check(!Saw("Field 398 ") && !World::Find("Item 150"), "only what is in sight is drawn");
     HfInput in = w.Input();
@@ -545,10 +586,10 @@ static void TestLists()
     w.Frame(1, in);
     w.Look(1);
     Check(World::Find("Item 100") != nullptr, "the bar is dragged back to the top");
-    w.Click(1, "CONFLICTS 1");
-    Check(World::Find("Item 199") && !World::Find("Item 100"), "the filter shows the conflict alone");
+    w.Click(1, "HIDE");
+    Check(World::Find("Item 199") && !World::Find("Item 100"), "HIDE leaves the conflict alone");
     w.Click(1, "THEIRS", 1);
-    Check(!Saw("Decide 1 conflict first"), "THEIRS for the whole item decides it");
+    Check(!Saw("Decide 1 conflict first"), "THEIRS decides it");
     w.Click(1, "MERGE");
     w.Run(1);
     Check(b.desk.saved.size() == 400, "all of it is merged, the hidden rows too");
@@ -560,8 +601,9 @@ static void TestScreen()
     for (float width : {1440.0f, 2580.0f})
     {
         w.draw.width = width;
-        for (const char* tab : {"HISTORY", "CHOOSE", "LOBBY"}) w.Click(0, tab);
-        Check(Saw("SENT TO YOU"), "the pages open on a 4:3 and an ultrawide screen");
+        w.Click(0, "HISTORY");
+        w.Click(0, "BACK");
+        Check(Saw("PLAYERS WITH EDITOR SYNC"), "the pages open on a 4:3 and an ultrawide screen");
     }
     w.Click(0, "HISTORY");
     Check(g_clips == 0, "every clip is taken off again");
@@ -590,7 +632,8 @@ int main()
     TestInEditor();
     TestLate();
     TestTyping();
-    TestAuto();
+    TestSync();
+    TestSyncRests();
     TestByHand();
     TestLists();
     TestScreen();

@@ -1,5 +1,6 @@
 /* The three-way merge: this player's changes, another player's, and what the two last had in common (the base). */
 #pragma once
+#include <set>
 #include <string>
 #include <vector>
 #include "preset.h"
@@ -34,6 +35,8 @@ struct Plan
     preset::Fields Taken() const;
     /* The fields to put back to default, as they did. */
     std::vector<std::string> Resets() const;
+    /* The keys where mine stays other than theirs. */
+    std::set<std::string> NotTaken() const;
 };
 
 /* part: theirs is only some of their changes, so one that is missing from it is not one they reset. */

@@ -14,9 +14,9 @@ Everyone in the lobby needs the mod. The `app` folder is the F8 editor with an A
 
 | | With the download's editor | With HellForge's own |
 |---|---|---|
-| Send | press SEND | EXPORT in F8, then SEND |
+| Send | press SEND ALL | EXPORT in F8, then SEND ALL |
 | Merge | press MERGE | MERGE, then IMPORT and APPLY in F8 |
-| Force-apply | press AGREE | AGREE, then RESET TO DEFAULTS, IMPORT and APPLY in F8 |
+| Use one player's settings | press AGREE | AGREE, then RESET TO DEFAULTS, IMPORT and APPLY in F8 |
 
 - Players with either editor can share a lobby. The panel shows the steps your editor needs.
 - The editor must be of your HellForge version. A HellForge update puts its own editor back.
@@ -29,18 +29,16 @@ REVIEW closes F8 and opens the merge; what you staged stays staged. With HellFor
 
 1. In F8, press APPLY. Changes you only staged are not sent.
 2. In F7, press SEND ALL. To send only some, press CHOOSE WHAT TO SEND and tick them.
-3. A note is optional: the others see it beside your changes. Up to 80 characters.
 
 If a piece gets lost on the way, it is sent again by itself.
 
 ## Merge what someone sent
 
 1. In F7, press REVIEW beside their name.
-2. Decide each conflict: MINE or THEIRS. The buttons on an item's line decide all of its fields. The rest is already
-   decided, and you can change it.
+2. Decide each conflict: MINE or THEIRS. The buttons on an item's line decide all of its fields.
 3. Press MERGE. With the download's editor, your changes before it are kept as `Backup` presets in F8 > PRESETS.
 
-In a long list, type in Search, or show only the conflicts.
+SHOW lists the changes that need no decision too, with these marks:
 
 | Mark | Meaning | Taken unless you say otherwise |
 |---|---|---|
@@ -55,30 +53,31 @@ closes, so the first merge of a session asks about every field where you differ.
 
 ## Stay in sync without pressing anything
 
-Both switches need the download's editor, start off, and go off when you leave the lobby.
+Press SYNC beside a player's name. They press SYNC beside yours.
 
-- **AUTO-SEND** sends your changes to everyone 2 seconds after you press APPLY. A player who joins later gets them too.
-- **AUTO-MERGE**, beside a player's name, merges what they send. It takes only what you have not changed yourself.
-  Conflicts wait for your REVIEW.
-
-For two players who tune together, both switch on both.
+- Your changes go to them 2 seconds after you press APPLY, and theirs merge into yours.
+- Only what you have not changed yourself is taken. Conflicts wait for your REVIEW.
+- If only you switch it on, they still have to press REVIEW for what you send.
+- It needs the download's editor, and goes off when you leave the lobby.
 
 ## Give everyone the same settings
 
-1. Press REQUEST FORCE-APPLY twice in F7. Anyone can ask.
-2. Every other player presses AGREE. SEE WHAT CHANGES lists every field first. One refusal, a player joining or leaving, or 3 minutes without an answer stops it.
+1. Press MAKE EVERYONE USE MINE in F7, then ASK THEM NOW. Anyone can ask.
+2. Every other player presses AGREE. SEE WHAT CHANGES lists every field first.
 3. Every player's changes are replaced. With the download's editor, `Backup` presets keep what they had.
+
+One refusal, a player joining or leaving, or 3 minutes without an answer stops it.
 
 ## Undo, backups and muting
 
-- UNDO in F7 puts back what the last merge or force-apply changed, and nothing else. It needs the download's editor and
+- UNDO in F7 puts back what the last merge or MAKE EVERYONE USE MINE changed, and nothing else. It needs the download's editor and
   works until the game closes.
-- The download's editor keeps your changes as a `Backup` preset before each merge and force-apply, and what you staged
+- The download's editor keeps your changes as a `Backup` preset before each merge and before another player's settings replace yours, and what you staged
   as `Backup staged`. To go back, press RESET TO DEFAULTS in F8, IMPORT one
   in PRESETS and press APPLY.
 - It keeps the newest 10 of each kind, each named after what came next: `Before a merge`, `Before
-  AUTO-MERGE`. A row of auto-merges keeps one, from before the first. SAVE OVER or rename one to keep it for good.
-- MUTE in F7 drops what a player sends and refuses their force-applies until you leave the lobby.
+  SYNC`. A row of merges by SYNC keeps one, from before the first. SAVE OVER or rename one to keep it for good.
+- MUTE shows when you point at a player in F7. It drops what they send and refuses their requests until you leave the lobby.
 
 ## If something goes wrong
 
@@ -93,7 +92,7 @@ For two players who tune together, both switch on both.
 
 ## Limits
 
-- Only players with Editor Sync are asked in a force-apply. Others keep their own settings.
-- Changes the editor cannot export are not sent and are not in the `Backup` preset. A force-apply resets them too, and
+- Only players with Editor Sync are asked by MAKE EVERYONE USE MINE. Others keep their own settings.
+- Changes the editor cannot export are not sent and are not in the `Backup` preset. Another player's settings reset them too, and
   UNDO cannot bring them back.
 - Some fields take effect at the next respawn or mission, as with APPLY.

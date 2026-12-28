@@ -2,6 +2,18 @@
 
 What changed in each version of Editor Sync, newest first. None is released yet.
 
+## 0.4.0
+
+A simpler panel. Everyone in a lobby should have 0.4.0; it still talks to 0.2 and 0.3.
+
+- One page: what was sent to you, one row of buttons, and the players. The tabs are gone, and HISTORY is in the corner.
+- The buttons say what they do: SEND ALL, CHOOSE WHAT TO SEND, and MAKE EVERYONE USE MINE (the force-apply).
+- One SYNC switch for each player, in place of AUTO-SEND and AUTO-MERGE.
+- REVIEW opens on the conflicts alone. SHOW lists the rest, and a search comes up only over a long list.
+- MUTE shows when you point at a player. Notes are gone.
+- AGREE takes no press in its first moment, in case it comes up under your mouse.
+- Fixed: a conflict one player settled by keeping their own value could replace the other's without asking.
+
 ## 0.3.0
 
 Plays together with 0.2.0. It needs the editor that comes with it.

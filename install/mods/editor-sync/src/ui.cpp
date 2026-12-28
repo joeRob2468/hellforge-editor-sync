@@ -95,6 +95,15 @@ bool Ui::Check(float x, float y, bool on, bool some)
     return Clicked(x - 6, y - 6, 28, 28);
 }
 
+bool Ui::Link(float x, float y, const std::string& label, uint32_t align)
+{
+    float w = Width(label, TINY, HF_FACE_TITLE), left = align == HF_ALIGN_RIGHT ? x - w : x;
+    bool over = Over(left - 6, y - 13, w + 12, 26);
+    Title(left, y, label, TINY, over ? theme.gold : theme.dim);
+    if (over) Box(left, y + 9, w, 1, theme.gold);
+    return Clicked(left - 6, y - 13, w + 12, 26);
+}
+
 static void EraseLast(std::string* text)
 {
     while (!text->empty() && ((unsigned char)text->back() & 0xC0) == 0x80) text->pop_back();

@@ -308,10 +308,10 @@ static void TestParts()
     net[1].Merged(net[1].Offers().at(1));
     net.Run(1);
     Fields later = F({{"a", "2"}, {"b", "2"}, {"c", "1"}});
-    net[0].SendChanges(F({{"a", "2"}}), true, "just this\none");
+    net[0].SendChanges(F({{"a", "2"}}), true);
     net.Run(2);
     lobby::OfferPtr offer = net[1].Offers().at(1);
-    Check(offer->part && offer->note == "just this?one", "a part of the changes goes out, with a cleaned note");
+    Check(offer->part, "a part of the changes goes out");
     Check(net[0].Unsent(later) == 1, "the rest is still unsent");
     merge::Plan plan = merge::Compare(all, offer->fields, net[1].Base(1), offer->part);
     Check(plan.rows.size() == 1 && Is(plan, "a", State::Update, Choice::Theirs), "what a part leaves out is not taken for a reset");
@@ -331,34 +331,39 @@ static void TestParts()
     Check(merge::GroupOf("AR-23 \xC2\xB7 Damage") == "AR-23" && merge::RestOf("AR-23 \xC2\xB7 Damage") == "Damage" && merge::GroupOf("x") == "Other", "a label's item and field");
 }
 
-/* One who comes after a send of everything gets it alone, and once. */
-static void TestLate()
+/* What each player has is counted on its own: one who comes late has nothing, and what I took from one is no news to them. */
+static void TestUnsent()
 {
     Net net(3);
-    net[2].Tick(net.now, false);
     net.nodes[2]->in = false;
     net.Run(1);
     Fields all = F({{"a", "1"}, {"b", "2"}});
     net[0].SendChanges(all);
     net.Run(2);
-    Check(net[0].Behind() == 0, "everyone here has it");
-    net[0].SendChanges(F({{"c", "2"}}), true);
-    net.Run(1);
+    Check(net[0].Unsent(all) == 0 && net[0].Sent("a", "1"), "everyone here has it");
     net.nodes[2]->in = true;
     net.Run(2);
-    Check(net[0].Behind() == 3 && net[1].Behind() == 0, "one came later; a player who sent nothing owes nothing");
+    Check(net[0].UnsentTo(2, all) == 0 && net[0].UnsentTo(3, all) == 2 && net[0].Unsent(all) == 2 && !net[0].Sent("a", "1"), "one who came later has not");
     size_t before = net[1].History().size();
-    Check(net[0].CatchUp(3, all).empty() && net[0].Behind() == 0, "they are caught up");
+    Check(net[0].SendChanges(all, false, 3).empty(), "it goes to them alone");
     net.Run(2);
-    Check(net[2].Offers().count(1) == 1 && net[2].Offers().at(1)->fields.size() == 2 && net[1].History().size() == before, "it reaches them, and nobody else");
-    net[2].Merged(net[2].Offers().at(1));
+    Check(net[0].Unsent(all) == 0 && net[2].Offers().count(1) == 1 && net[1].History().size() == before, "it reaches them, and nobody else");
+    net[2].Merged(net[2].Offers().at(1), {"b"});
     net.Run(1);
-    Check(net[0].Base(3).size() == 2, "their merge of it counts");
+    Check(net[0].Base(3).size() == 1 && net[0].Base(3).count("a"), "their merge of it counts, but for what they kept");
+    Check(net[2].UnsentTo(1, all) == 0, "what they took from me is no news to me");
+    Fields kept = F({{"a", "1"}, {"b", "9"}});
+    Check(net[2].UnsentTo(1, kept) == 1, "what they kept is");
+    net[2].SendChanges(kept, false, 1);
+    net.Run(2);
+    Check(net[2].UnsentTo(1, kept) == 0, "once");
+    net[0].Merged(net[0].Offers().at(3), {"b"});
+    Check(net[0].UnsentTo(3, all) == 0, "and mine, which they had, is not sent again");
     net.nodes[2]->in = false;
     net.Run(20);
     net.nodes[2]->in = true;
     net.Run(2);
-    Check(net[0].Behind() == 3, "gone and back: behind again");
+    Check(net[0].UnsentTo(3, all) == 2, "gone and back: they are given it again");
 }
 
 static void TestVersions()
@@ -458,7 +463,7 @@ static void TestVoteLog()
     net.Run(2);
     net[1].Answer(true);
     net.Run(200);
-    Check(net.Logged(0, "force-apply 3 from this player is over: Not everyone answered, so the force-apply is off (no answer from player 3)") == 1, "and who did not answer");
+    Check(net.Logged(0, "force-apply 3 from this player is over: Not everyone answered, so nothing changes (no answer from player 3)") == 1, "and who did not answer");
 }
 
 static void TestLogKeepsOut()
@@ -533,7 +538,7 @@ int main()
     TestSends();
     TestMute();
     TestParts();
-    TestLate();
+    TestUnsent();
     TestVersions();
     TestTransferLog();
     TestVoteLog();

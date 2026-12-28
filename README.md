@@ -44,8 +44,10 @@ This folder is its own git repository. The HellForge one ignores it, so none of 
 - **A force-apply needs every yes.** Each player's own copy checks that its player agreed before it applies anything.
 - **Nothing from the network is trusted.** Sizes, field names and values are checked, and the text is rewritten before
   the editor sees it.
-- **AUTO-MERGE takes no conflict.** It uses the same comparison as a review, and leaves every conflict to the player.
-- **AUTO-SEND remembers who has it.** A player who came after the last full send gets one of their own.
+- **SYNC takes no conflict.** It uses the same comparison as a review, and leaves every conflict to the player.
+- **What each player has is remembered on its own** (`given`), so SYNC sends to one player, and only news. A value kept
+  against theirs counts as news once, or two synced players would send for ever.
+- **A merge says what it kept.** The sender leaves those fields out of the base, so they stay a conflict there too.
 - **What no preset can hold** is named by the editor (`left_out`). It is said before an AGREE, since a replace resets it.
 - **UNDO is a merge too**: the old values of the fields that were touched, and a reset for those that were new.
 - **The panel is a class** that is given a lobby and an editor link, so a test can run several players.

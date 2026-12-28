@@ -27,7 +27,7 @@ void Panel::CountLoss()
 lobby::OfferPtr Panel::NewOffer() const
 {
     for (auto& o : lobby.Offers())
-        if (!later.count(o.second) && (!trusted.count(o.first) || autoTried.count(o.second))) return o.second;
+        if (!later.count(o.second) && (!synced.count(o.first) || autoTried.count(o.second))) return o.second;
     return nullptr;
 }
 
@@ -48,12 +48,11 @@ editor_link::Bar Panel::BarOf(const Request& r) const
     {
     case About::Vote:
         /* F8 cuts a long line at its end, so what is lost for good comes first */
-        if (!loss.empty() && loss[0] != '.') return {shownId, loss + r.offer->name + " asks to force-apply their settings", "AGREE", "REFUSE", false};
+        if (!loss.empty() && loss[0] != '.') return {shownId, loss + r.offer->name + " wants everyone to use their settings", "AGREE", "REFUSE", false};
         return {shownId, r.offer->name + " asks to replace everyone's F8 changes with theirs" + loss, "AGREE", "REFUSE", false};
     case About::Steps: return {shownId, r.offer->name + "'s settings could not be applied for you", "STEPS", "", true};
     case About::Flash: return {shownId, flash, "", "", false};
-    case About::Offer: return {shownId, r.offer->name + " sent " + Count(r.offer->fields.size(), "change") + (r.offer->note.empty() ? "" : ", \"" + r.offer->note + "\"") +
-        ". REVIEW closes F8 and keeps what you staged", "REVIEW", "LATER", true};
+    case About::Offer: return {shownId, r.offer->name + " sent " + Count(r.offer->fields.size(), "change") + ". REVIEW closes F8 and keeps what you staged", "REVIEW", "LATER", true};
     default: return {shownId, "", "", "", false};
     }
 }
@@ -98,7 +97,7 @@ void Panel::DrawNotice(const HfDraw& d)
     /* F8 may keep F7 for itself while it is open, and an editor without a bar cannot ask there */
     std::string key = link.Found() ? ". F7 " : ". Close F8, then F7 ", text;
     Request r = Wanted();
-    if (r.about == About::Vote) text = r.offer->name + " asks to force-apply their settings" + key + "to answer";
+    if (r.about == About::Vote) text = r.offer->name + " wants everyone to use their settings" + key + "to answer";
     else if (r.about == About::Steps) text = "Everyone agreed to " + r.offer->name + "'s settings" + key + "for the steps";
     else if (r.about == About::Flash) text = flash;
     else if (r.about == About::Offer) text = r.offer->name + " sent editor changes" + key + "to review";

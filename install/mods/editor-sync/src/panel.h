@@ -39,12 +39,12 @@ public:
 private:
     using Line = lobby::Line;
     enum class View { Lobby, Choose, Review, Preview, Next, History };
-    enum class Show { All, Conflicts, Theirs, Mine, Unsent };
+    enum class Show { All, Conflicts };
     /* What the player is told or asked outside the panel, the most pressing first. */
     enum class About { Nothing, Vote, Steps, Flash, Offer };
     struct Request { About about = About::Nothing; lobby::OfferPtr offer; };
     /* A list's line: a heading (row -1) or one of its fields. */
-    struct Item { int row; std::string group; std::vector<int> all; /* a heading's rows, the hidden ones too */ };
+    struct Item { int row; std::string group; std::vector<int> all; /* a heading's rows, those the search hides too */ };
     struct Named { std::string label; bool first; bool shown; }; /* first: its item goes to the top of the list */
     struct Undo { std::string what; preset::Fields fields; std::vector<std::string> resets; };
 
@@ -70,11 +70,11 @@ private:
     uint64_t flashUntil = 0;
 
     /* sending */
-    bool forceArmed = false, autoSend = false;
-    ui::Entry note;
+    bool forceArmed = false;
     std::set<std::string> picked;
     uint32_t autoNumber = 0;
-    uint64_t autoAt = 0;
+    uint64_t autoAt = 0, autoLook = 0;
+    std::string autoWhy; /* why the last one did not go out, as logged */
 
     /* merging */
     lobby::OfferPtr offer; /* under review */
@@ -82,8 +82,10 @@ private:
     lobby::OfferPtr gapOk; /* the vote whose losses no backup holds this player has been told of */
     bool staleOk = false, importForce = false;
     std::string import; /* the preset to import next, as F8 lists it */
-    std::set<uint64_t> trusted;          /* players whose changes merge by themselves */
+    std::set<uint64_t> synced; /* players who get this one's changes, and whose changes merge, by themselves */
     std::set<lobby::OfferPtr> autoTried;
+    lobby::OfferPtr voteSeen; /* the vote on the page, and since when */
+    uint64_t voteSince = 0;
     lobby::OfferPtr forceSeen; /* the force-apply that is being applied */
     Undo undo;
 
@@ -137,16 +139,19 @@ private:
     void AutoMerge();
     void AutoSend();
     void SendIfChanged();
+    uint64_t Behind() const;
+    bool Ready() const { return mine.fresh && mine.error.empty(); }
+    bool CanSend() const;
 
     /* panel_views.cpp */
     void DrawFrame();
-    void DrawTabs();
-    bool DrawMine(float y);
-    void DrawSend(bool ready, float y);
+    void DrawExport(float y);
+    void DrawActions(float y);
     void DrawForceAsked(float y);
     void DrawForceMine(float y);
     void DrawForceApply(float y);
-    void DrawPlayers(float& y);
+    void DrawPlayer(uint64_t id, const lobby::Peer& peer, float y);
+    void DrawPlayers(float y);
     void DrawOffers(float& y);
     void DrawLobby();
     void DrawNext();
@@ -157,8 +162,8 @@ private:
     /* panel_lists.cpp */
     void Arrange(const std::vector<Named>& rows);
     bool Matches(const std::string& label) const;
-    bool ShowPick(float& x, float y, Show which, const std::string& label);
-    void DrawSearch(float y);
+    void DrawSearch(float y, size_t rows);
+    void DrawRest(float x, float y);
     void DrawItems(float y, float h, const std::function<void(const Item&, float)>& heading, const std::function<void(int, float)>& row);
     void ArrangePlan(const merge::Plan& of);
     void DrawPlanRow(merge::Row& r, float y, bool choose);

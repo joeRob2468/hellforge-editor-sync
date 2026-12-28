@@ -107,6 +107,13 @@ Fields Plan::Taken() const
     return out;
 }
 
+std::set<std::string> Plan::NotTaken() const
+{
+    std::set<std::string> out;
+    for (auto& r : rows) if (r.choice != Choice::Theirs) out.insert(r.key);
+    return out;
+}
+
 std::vector<std::string> Plan::Resets() const
 {
     std::vector<std::string> out;
