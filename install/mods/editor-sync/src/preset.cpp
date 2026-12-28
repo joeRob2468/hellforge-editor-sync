@@ -298,11 +298,15 @@ bool Read(const std::string& text, Preset* out, std::string* error)
     return true;
 }
 
-std::string Write(const std::string& name, const Fields& fields)
+std::string Write(const std::string& name, const Fields& fields, const std::vector<std::string>& reset)
 {
     std::string out = "{\n  \"format\": \"hd2r-editor-preset\",\n  \"version\": 1,\n  \"name\": " + Quoted(name) +
-        ",\n  \"editor\": \"Editor Sync\",\n  \"fields\": [";
+        ",\n  \"editor\": \"Editor Sync\",\n  ";
     const char* comma = "";
+    if (!reset.empty()) out += "\"reset\": [";
+    for (auto& key : reset) { out += comma + Quoted(key); comma = ", "; }
+    out += std::string(reset.empty() ? "" : "],\n  ") + "\"fields\": [";
+    comma = "";
     for (auto& f : fields)
     {
         out += std::string(comma) + "\n    {\"key\": " + Quoted(f.first) + ", \"value\": " + f.second.value + ", \"label\": " + Quoted(f.second.label) + "}";

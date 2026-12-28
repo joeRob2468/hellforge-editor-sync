@@ -11,7 +11,7 @@ enum class State
     Add,      /* only they changed it: taken */
     Update,   /* they changed it since the base, this player did not: taken */
     Kept,     /* this player changed it since the base, they did not: kept */
-    Removed,  /* they no longer change it; a preset cannot say "default", so it is only shown */
+    Removed,  /* they no longer change it: kept unless the player says otherwise, for they may never have applied it */
     Conflict, /* both changed it: the player chooses */
 };
 enum class Choice { None, Mine, Theirs };
@@ -32,9 +32,15 @@ struct Plan
     int Unresolved() const;
     /* The fields to import over this player's own. */
     preset::Fields Taken() const;
+    /* The fields to put back to default, as they did. */
+    std::vector<std::string> Resets() const;
 };
 
-Plan Compare(const preset::Fields& mine, const preset::Fields& theirs, const preset::Fields& base);
+/* part: theirs is only some of their changes, so one that is missing from it is not one they reset. */
+Plan Compare(const preset::Fields& mine, const preset::Fields& theirs, const preset::Fields& base, bool part = false);
+/* The item a field belongs to, as the editor's labels begin ("AR-23 Liberator"), and the rest of the label. */
+std::string GroupOf(const std::string& label);
+std::string RestOf(const std::string& label);
 /* The choices of an earlier plan, kept where nothing about the field changed since. */
 void KeepChoices(const Plan& before, Plan* now);
 } // namespace merge

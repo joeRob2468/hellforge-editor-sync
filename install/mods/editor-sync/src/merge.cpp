@@ -43,7 +43,21 @@ static bool Before(const Row& a, const Row& b)
     return a.state != b.state ? a.state < b.state : a.label < b.label;
 }
 
-Plan Compare(const Fields& mine, const Fields& theirs, const Fields& base)
+static constexpr const char* SEPARATOR = " \xC2\xB7 "; /* between an item and its field, in the editor's labels */
+
+std::string GroupOf(const std::string& label)
+{
+    size_t at = label.find(SEPARATOR);
+    return at == std::string::npos ? "Other" : label.substr(0, at);
+}
+
+std::string RestOf(const std::string& label)
+{
+    size_t at = label.find(SEPARATOR);
+    return at == std::string::npos ? label : label.substr(at + 4);
+}
+
+Plan Compare(const Fields& mine, const Fields& theirs, const Fields& base, bool part)
 {
     Plan plan;
     for (auto& [key, field] : theirs)
@@ -53,7 +67,7 @@ Plan Compare(const Fields& mine, const Fields& theirs, const Fields& base)
         State state = StateOf(own, &field, Of(base, key));
         plan.rows.push_back({key, LabelOf(key, own, &field), own != nullptr ? own->value : "", field.value, state, Default(state)});
     }
-    for (auto& entry : base)
+    if (!part) for (auto& entry : base)
     {
         const preset::Field* own = Of(mine, entry.first);
         if (own == nullptr || Of(theirs, entry.first) != nullptr) continue;
@@ -90,6 +104,13 @@ Fields Plan::Taken() const
 {
     Fields out;
     for (auto& r : rows) if (r.choice == Choice::Theirs && !r.theirs.empty()) out[r.key] = {r.theirs, r.label};
+    return out;
+}
+
+std::vector<std::string> Plan::Resets() const
+{
+    std::vector<std::string> out;
+    for (auto& r : rows) if (r.state == State::Removed && r.choice == Choice::Theirs) out.push_back(r.key);
     return out;
 }
 } // namespace merge

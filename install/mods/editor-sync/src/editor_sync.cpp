@@ -5,7 +5,8 @@
  * other the player presses EXPORT and IMPORT in F8.
  *   preset  reads, checks and writes presets      merge  the three-way merge
  *   lobby   offers and the vote between players   files  the editor's preset folders
- *   panel   the F7 panel                          editor_link  the editor's link */
+ *   wire    the messages' bytes                   editor_link  the editor's API
+ *   panel   the F7 panel (its files: panel.h)     ui     its widgets, which look like the editor's */
 #include "hellforge_mod.h"
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -22,6 +23,8 @@ static HfMod* g_mod;
 /* The lobby is driven on the game thread and drawn on the overlay's. */
 static SRWLOCK g_lock = SRWLOCK_INIT;
 static lobby::Lobby g_lobby;
+static editor_link::EditorLink g_link;
+static panel::Panel g_ui(g_lobby, g_link);
 static panel::Status g_status;
 static int g_panel, g_notice;
 static bool g_noticeOpen, g_panelOpen;
@@ -71,9 +74,9 @@ static void Tick(HfMod* mod, float dt, void* user)
         g_status.inLobby = in;
         g_status.hostStats = in && g_hf->stats_source(mod) == HF_STATS_HOST;
         g_lobby.Tick(GetTickCount64(), in);
-        panel::Tick(g_lobby, GetTickCount64());
-        open = panel::TakeOpen();
-        notice = in && !g_panelOpen && panel::WantsNotice(g_lobby);
+        g_ui.Tick(g_status, GetTickCount64());
+        open = g_ui.TakeOpen();
+        notice = in && !g_panelOpen && g_ui.WantsNotice();
     }
     WriteLines();
     if (open) g_hf->screen_show(mod, g_panel, 1);
@@ -94,7 +97,7 @@ static int DrawPanel(void* user, const HfDraw* d, const HfInput* in, float dt)
 {
     if (in->closing) return 0;
     Hold hold;
-    panel::Draw(g_lobby, g_status, *d, *in, dt);
+    g_ui.Draw(g_status, *d, *in, dt);
     return 1;
 }
 
@@ -102,14 +105,14 @@ static void PanelOpened(void* user, int open)
 {
     Hold hold;
     g_panelOpen = open != 0;
-    panel::Opened(open != 0);
+    g_ui.Opened(open != 0);
 }
 
 static int DrawNotice(void* user, const HfDraw* d, const HfInput* in, float dt)
 {
     if (in->closing) return 0;
     Hold hold;
-    panel::DrawNotice(g_lobby, *d);
+    g_ui.DrawNotice(*d);
     return 1;
 }
 
@@ -136,8 +139,8 @@ static void Ready(HfMod* mod, HfEvent event, void* user)
         Log(std::string("Editor Sync ") + VERSION + ", game build " + (build != nullptr ? build : "unknown"));
         if (folder.empty()) Log("the in-game editor is off, so there are no changes to share: switch it on on the Mods page");
         files::Start(folder);
-        editor_link::Start(mod, Log);
-        Log(editor_link::Found() ? "the editor has the API: changes are read and applied in one press" :
+        g_link.Start(mod, Log);
+        Log(g_link.Found() ? "the editor has the API: changes are read and applied in one press" :
             "the editor does not have the API: changes go through its PRESETS tab");
     }
     WriteLines();
@@ -150,7 +153,7 @@ extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
     g_mod = mod;
     g_lobby.send = [](uint64_t to, const std::string& data) { return g_hf->send(g_mod, to, data.data(), (uint32_t)data.size()) == 0; };
     g_lobby.log = Log;
-    panel::LogTo(Log);
+    g_ui.log = Log;
     if (hf->on(mod, HF_EVENT_ENTITIES_READY, Ready, nullptr) != 0) return 1;
     if (!hf->subscribe(mod, HF_ON_MESSAGE, Message, nullptr, 0) || !hf->on_game_thread(mod, Tick, nullptr)) return 1;
     HfScreen panel = {sizeof panel, "Editor Sync", VK_F7, HF_SCREEN_MODAL, nullptr, DrawPanel, PanelOpened, nullptr};

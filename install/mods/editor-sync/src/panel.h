@@ -1,20 +1,183 @@
-/* The F7 panel and the notice over the game. Drawn on the overlay's render thread; the caller holds the mod's lock. */
+/* The F7 panel, the banner over the game, and the requests shown in F8. The caller holds the mod's lock.
+ *   panel.cpp        what the presses do          panel_f8.cpp     requests in F8 and over the game
+ *   panel_views.cpp  the pages                    panel_lists.cpp  the lists of fields: merge, choose, preview */
 #pragma once
+#include <deque>
+#include <functional>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+#include "editor_link.h"
+#include "files.h"
 #include "hellforge_mod.h"
 #include "lobby.h"
+#include "merge.h"
+#include "ui.h"
 
 namespace panel
 {
 struct Status { bool inLobby = false; bool hostStats = false; /* the lobby plays with its host's stats: F8 is read-only when joined */ };
 
-/* Where the panel's lines for the mod's log go. */
-void LogTo(std::function<void(const std::string&)> log);
-void Opened(bool open);
-void Draw(lobby::Lobby& lobby, const Status& status, const HfDraw& d, const HfInput& in, float dt);
-/* Every game frame, the panel open or not: an agreed force-apply is applied, where the editor lets the mod. */
-void Tick(lobby::Lobby& lobby, uint64_t now);
-/* Once, when REVIEW was pressed in F8: the panel is to open. */
-bool TakeOpen();
-bool WantsNotice(const lobby::Lobby& lobby);
-void DrawNotice(const lobby::Lobby& lobby, const HfDraw& d);
+class Panel
+{
+public:
+    std::function<void(const std::string&)> log;
+
+    Panel(lobby::Lobby& lobby, editor_link::Link& link) : lobby(lobby), link(link) {}
+    void Opened(bool open);
+    void Draw(const Status& status, const HfDraw& d, const HfInput& in, float dt);
+    /* Every game frame, the panel open or not: an agreed force-apply is applied, where the editor lets the mod. */
+    void Tick(const Status& status, uint64_t now);
+    /* Once, when REVIEW was pressed in F8: the panel is to open. */
+    bool TakeOpen();
+    bool WantsNotice() const;
+    void DrawNotice(const HfDraw& d);
+
+private:
+    using Line = lobby::Line;
+    enum class View { Lobby, Choose, Review, Preview, Next, History };
+    enum class Show { All, Conflicts, Theirs, Mine, Unsent };
+    /* What the player is told or asked outside the panel, the most pressing first. */
+    enum class About { Nothing, Vote, Steps, Flash, Offer };
+    struct Request { About about = About::Nothing; lobby::OfferPtr offer; };
+    /* A list's line: a heading (row -1) or one of its fields. */
+    struct Item { int row; std::string group; std::vector<int> all; /* a heading's rows, the hidden ones too */ };
+    struct Named { std::string label; bool first; bool shown; }; /* first: its item goes to the top of the list */
+    struct Undo { std::string what; preset::Fields fields; std::vector<std::string> resets; };
+
+    lobby::Lobby& lobby;
+    editor_link::Link& link;
+    ui::Ui ui;
+    Status status;
+    View view = View::Lobby;
+    uint64_t now = 0;
+
+    /* this player's changes */
+    files::Mine mine;
+    float mineAge = 0;
+    bool working = false, reading = false; /* the editor is applying or answering a press; is asked for a refresh */
+    uint32_t mineNumber = 0;               /* the editor's number for the changes last read */
+    bool numbered = false;
+
+    /* what the last press came to, and what is shown over the game for a moment */
+    std::string message, flash;
+    bool messageGood = false;
+    float messageAge = 0, noteAge = 0;
+    int noteSeen = -1;
+    uint64_t flashUntil = 0;
+
+    /* sending */
+    bool forceArmed = false, autoSend = false;
+    ui::Entry note;
+    std::set<std::string> picked;
+    uint32_t autoNumber = 0;
+    uint64_t autoAt = 0;
+
+    /* merging */
+    lobby::OfferPtr offer; /* under review */
+    merge::Plan plan, preview;
+    bool staleOk = false, importForce = false;
+    std::string import; /* the preset to import next, as F8 lists it */
+    std::set<uint64_t> trusted;          /* players whose changes merge by themselves */
+    std::set<lobby::OfferPtr> autoTried;
+    lobby::OfferPtr forceSeen; /* the force-apply that is being applied */
+    Undo undo;
+
+    /* the list on the page */
+    std::vector<Item> items;
+    bool arranged = false;
+    Show show = Show::All;
+    ui::Entry search;
+    ui::Scroll scroll;
+
+    /* F8 */
+    std::set<lobby::OfferPtr> later; /* offers put off in F8: they wait in the panel's list */
+    bool open = false, openAsked = false, inEditor = false;
+    Request shown;
+    uint32_t shownId = 0;
+    std::string loss; /* what a yes to the vote shown costs this player; "" not known yet */
+    uint64_t lossAt = 0;
+
+    void Log(const std::string& line) const { if (log) log("panel: " + line); }
+    void Say(const Line& line, bool good = false);
+    void Flash(const std::string& text) { flash = text; flashUntil = now + 8000; }
+    void Go(View to);
+
+    /* panel.cpp */
+    void ReadExport();
+    void SetMine(const std::string& text);
+    void Read(std::function<void(bool ok, const std::string& why)> then);
+    void Refresh();
+    void Changed(const preset::Fields& before);
+    void WithChanges(std::function<void()> then);
+    void Compare();
+    void StartReview(const lobby::OfferPtr& which);
+    std::vector<std::string> NotTaken(const preset::Fields& wanted, const std::vector<std::string>& resets) const;
+    void LogNotTaken(const std::vector<std::string>& fields) const;
+    void Apply(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<void(bool)> then);
+    Undo UndoOf(const std::string& what, bool instead, const preset::Fields& fields, const std::vector<std::string>& resets) const;
+    void PressUndo();
+    void ForceByHand();
+    void ForceLinked();
+    void Send(bool force, bool chosen);
+    void FinishMerge();
+    bool StillStands(const std::string& before);
+    void LogMerge(const lobby::Offer& from, const merge::Plan& of) const;
+    void MergeLinked();
+    void MergeByHand();
+    void PressMerge();
+    void Agree();
+    void AutoMerge();
+    void AutoSend();
+    void SendIfChanged();
+
+    /* panel_views.cpp */
+    void DrawFrame();
+    void DrawTabs();
+    bool DrawMine(float y);
+    void DrawSend(bool ready, float y);
+    void DrawForceAsked(float y);
+    void DrawForceMine(float y);
+    void DrawForceApply(float y);
+    void DrawPlayers(float& y);
+    void DrawOffers(float& y);
+    void DrawLobby();
+    void DrawNext();
+    void DrawHistory();
+    void DrawFooter(float dt);
+    std::string Names() const;
+
+    /* panel_lists.cpp */
+    void Arrange(const std::vector<Named>& rows);
+    bool Matches(const std::string& label) const;
+    bool ShowPick(float& x, float y, Show which, const std::string& label);
+    void DrawSearch(float y);
+    void DrawItems(float y, float h, const std::function<void(const Item&, float)>& heading, const std::function<void(int, float)>& row);
+    void ArrangePlan(const merge::Plan& of);
+    void DrawPlanRow(merge::Row& r, float y, bool choose);
+    void DrawPlanHeading(const Item& item, float y, bool choose);
+    void DrawReview();
+    void DrawConflictButtons(bool any, float y);
+    void DrawMergeButton(bool ready, float y);
+    void DrawPreview();
+    void ComparePreview();
+    void OpenChoose();
+    void DrawChoose();
+    void DrawChooseRow(const std::string& key, const preset::Field& field, float y);
+    void DrawChooseHeading(const Item& item, const std::vector<const std::string*>& keys, float y);
+
+    /* panel_f8.cpp */
+    void CountLoss();
+    lobby::OfferPtr NewOffer() const;
+    Request Wanted() const;
+    editor_link::Bar BarOf(const Request& r) const;
+    void Pressed(const Request& r, bool yes);
+    void AskInEditor();
+};
+
+/* "1 change", "2 changes" */
+std::string Count(size_t n, const char* what);
+
+constexpr float W = 1260, H = 930, HEAD = 58, FOOT = 56, EDGE = 20; /* the F8 editor's panel, header and footer */
 } // namespace panel

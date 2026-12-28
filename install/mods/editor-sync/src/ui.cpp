@@ -1,0 +1,149 @@
+#include "ui.h"
+#include <algorithm>
+
+namespace ui
+{
+/* Windows' virtual-key codes, by number so this builds without Windows. */
+constexpr uint32_t KEY_BACK = 0x08, KEY_RETURN = 0x0D, KEY_SPACE = 0x20, KEY_PAGE_UP = 0x21, KEY_PAGE_DOWN = 0x22, KEY_END = 0x23, KEY_HOME = 0x24,
+    KEY_UP = 0x26, KEY_DOWN = 0x28, KEY_PAD_0 = 0x60, KEY_COMMA = 0xBC, KEY_MINUS = 0xBD, KEY_PERIOD = 0xBE;
+
+static char CharOf(uint32_t key)
+{
+    if (key >= 'A' && key <= 'Z') return (char)(key - 'A' + 'a');
+    if (key >= '0' && key <= '9') return (char)key;
+    if (key >= KEY_PAD_0 && key < KEY_PAD_0 + 10) return (char)('0' + key - KEY_PAD_0);
+    return key == KEY_SPACE ? ' ' : key == KEY_COMMA ? ',' : key == KEY_MINUS ? '-' : key == KEY_PERIOD ? '.' : '\0';
+}
+
+void Ui::Begin(const HfDraw& draw, const HfInput& input, const Theme& look, float w, float h)
+{
+    d = &draw;
+    in = &input;
+    theme = look;
+    k = std::min({look.scale > 0 ? look.scale : 1.0f, draw.width / (w + 24), draw.height / (h + 24)});
+    ox = (draw.width - w * k) / 2;
+    oy = (draw.height - h * k) / 2;
+    clipped = false;
+}
+
+bool Ui::TakeSound(Tone* tone)
+{
+    bool any = sounded;
+    *tone = sound;
+    sounded = false;
+    return any;
+}
+
+float Ui::Text(float x, float y, const std::string& s, float size, uint32_t colour, uint32_t align, uint32_t face)
+{
+    return d->text(ox + x * k, oy + y * k, s.c_str(), size * k, face, align, colour) / k;
+}
+
+float Ui::Width(const std::string& s, float size, uint32_t face) const { return d->text_width(s.c_str(), size * k, face) / k; }
+
+void Ui::Cell(float x, float y, float w, const std::string& s, uint32_t colour, float size)
+{
+    d->clip_push(ox + x * k, oy + (y - ROW / 2) * k, ox + (x + w) * k, oy + (y + ROW / 2) * k);
+    Text(x, y, s, size, colour);
+    d->clip_pop();
+}
+
+void Ui::Box(float x, float y, float w, float h, uint32_t fill, uint32_t outline)
+{
+    d->rect(ox + x * k, oy + y * k, ox + (x + w) * k, oy + (y + h) * k, fill, outline, outline ? 1.0f : 0.0f);
+}
+
+bool Ui::Over(float x, float y, float w, float h) const
+{
+    float mx = (in->x - ox) / k, my = (in->y - oy) / k;
+    if (clipped && !(mx >= cx && mx < cx + cw && my >= cy && my < cy + ch)) return false; /* scrolled out of sight takes no press */
+    return mx >= x && mx < x + w && my >= y && my < y + h;
+}
+
+bool Ui::Clicked(float x, float y, float w, float h, Tone tone)
+{
+    if (!Over(x, y, w, h) || !(in->pressed & HF_MOUSE_LEFT)) return false;
+    sounded = true;
+    sound = tone;
+    return true;
+}
+
+bool Ui::Button(float x, float y, float w, const std::string& label, Style style, float h)
+{
+    bool over = style != Style::Disabled && Over(x, y, w, h);
+    uint32_t fill = over ? theme.hover : theme.panel, colour = theme.text, edge = theme.line;
+    if (style == Style::Primary) { fill = over ? 0xFF5CD6FF : theme.gold; colour = theme.inverse; edge = theme.gold; }
+    else if (style == Style::Danger) { fill = over ? Wash(theme.error, 48) : theme.panel; colour = edge = theme.error; }
+    else if (style == Style::Disabled) colour = theme.faint;
+    Box(x, y, w, h, fill, edge);
+    Title(x + w / 2, y + h / 2, label, LABEL, colour, HF_ALIGN_CENTRE);
+    return style != Style::Disabled && Clicked(x, y, w, h);
+}
+
+bool Ui::Pick(float x, float y, float w, const std::string& label, bool chosen, float h)
+{
+    Box(x, y, w, h, chosen ? theme.gold : Over(x, y, w, h) ? theme.hover : theme.panel, chosen ? theme.gold : theme.line);
+    Title(x + w / 2, y + h / 2, label, TINY, chosen ? theme.inverse : theme.dim, HF_ALIGN_CENTRE);
+    return Clicked(x, y, w, h);
+}
+
+bool Ui::Check(float x, float y, bool on, bool some)
+{
+    Box(x, y, 16, 16, theme.header, on || some ? theme.gold : theme.line);
+    if (on) Box(x + 3, y + 3, 10, 10, theme.gold);
+    else if (some) Box(x + 3, y + 7, 10, 3, theme.gold);
+    return Clicked(x - 6, y - 6, 28, 28);
+}
+
+void Ui::Type(Entry& entry, float x, float y, float w, const char* hint, size_t most)
+{
+    if (in->pressed & HF_MOUSE_LEFT) entry.focus = Over(x, y, w, BUTTON);
+    for (uint32_t i = 0; entry.focus && i < in->key_count && i < 16; i++)
+    {
+        char c = CharOf(in->keys[i]);
+        if (in->keys[i] == KEY_RETURN) entry.focus = false;
+        else if (in->keys[i] == KEY_BACK && !entry.text.empty()) entry.text.pop_back();
+        else if (c != '\0' && entry.text.size() < most) entry.text += c;
+    }
+    Box(x, y, w, BUTTON, theme.header, entry.focus ? theme.gold : theme.line);
+    bool empty = entry.text.empty();
+    Cell(x + 10, y + BUTTON / 2, w - 20, empty && !entry.focus ? hint : entry.text, empty ? theme.faint : theme.text);
+    if (entry.focus) Box(x + 11 + std::min(Width(entry.text, LABEL), w - 22), y + 8, 1.5f, BUTTON - 16, theme.gold);
+}
+
+void Ui::Clip(float x, float y, float w, float h)
+{
+    d->clip_push(ox + x * k, oy + y * k, ox + (x + w) * k, oy + (y + h) * k);
+    clipped = true;
+    cx = x; cy = y; cw = w; ch = h;
+}
+
+void Ui::Unclip()
+{
+    d->clip_pop();
+    clipped = false;
+}
+
+bool Ui::KeyPressed(uint32_t key) const { return std::find(in->keys, in->keys + std::min(in->key_count, 16u), key) != in->keys + std::min(in->key_count, 16u); }
+
+void Ui::Scrolls(Scroll& scroll, float x, float y, float w, float h, float total)
+{
+    float most = std::max(0.0f, total - h), bar = std::max(30.0f, total > 0 ? h * h / total : h), way = h - bar, my = (in->y - oy) / k;
+    if (Over(x, y, w, h)) scroll.at -= in->wheel * ROW * 3;
+    scroll.at += ((float)KeyPressed(KEY_DOWN) - (float)KeyPressed(KEY_UP)) * ROW + ((float)KeyPressed(KEY_PAGE_DOWN) - (float)KeyPressed(KEY_PAGE_UP)) * (h - ROW);
+    if (KeyPressed(KEY_HOME)) scroll.at = 0;
+    if (KeyPressed(KEY_END)) scroll.at = most;
+    if (!(in->down & HF_MOUSE_LEFT)) scroll.held = false;
+    float top = most > 0 ? y + way * std::clamp(scroll.at / most, 0.0f, 1.0f) : y;
+    if (most > 0 && (in->pressed & HF_MOUSE_LEFT) && Over(x + w - 14, y, 14, h))
+    {
+        scroll.held = true;
+        scroll.grab = my >= top && my < top + bar ? my - top : bar / 2; /* beside the handle: it jumps there */
+    }
+    if (scroll.held && way > 0) scroll.at = (my - scroll.grab - y) / way * most;
+    scroll.at = std::clamp(scroll.at, 0.0f, most);
+    if (most <= 0) return;
+    top = y + way * scroll.at / most;
+    Box(x + w - 9, top, 5, bar, scroll.held || Over(x + w - 14, top, 14, bar) ? theme.dim : theme.line);
+}
+} // namespace ui

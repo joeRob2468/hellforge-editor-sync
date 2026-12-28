@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace preset
 {
@@ -18,7 +19,8 @@ constexpr size_t MAX_FIELDS = 5000, MAX_BYTES = 512 * 1024, MAX_KEY = 200, MAX_L
 
 /* A .hd2rpreset.json file; false with *error when it is not one, or holds more than the limits. */
 bool Read(const std::string& text, Preset* out, std::string* error);
-std::string Write(const std::string& name, const Fields& fields);
+/* reset: keys to put back to default, which the editor's API takes in a merge and its IMPORT does not. */
+std::string Write(const std::string& name, const Fields& fields, const std::vector<std::string>& reset = {});
 
 /* The fields as one block of bytes for the mod channel, and back (every part checked). */
 std::string Pack(const Fields& fields);

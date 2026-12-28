@@ -10,7 +10,9 @@ A HellForge mod that shares F8 editor changes in a co-op lobby. How to install a
 | `install/` | What players get. Zip the two folders inside it. |
 | `install/mods/editor-sync/` | The mod: manifest, player guide and sources. HellForge builds it on each PC. |
 | `install/app/bundled-mods/hellforge-editor/` | The built F8 editor with the API the mod uses. Its sources are in `../native/editor`. |
-| `test/` | Tests of the merge, the lobby, the preset reader and the panel. They need no game. |
+| `test/` | Tests of the merge, the lobby, the preset reader, the panel and the editor link. They need no game. |
+| `test.sh` | Runs every check at once |
+| `CHANGELOG.md` | What changed in each version |
 | `build-editor.sh` | Builds and tests the modified editor on WSL, and puts it in `install/app` |
 | `AGENTS.md` | Status, rules, decisions and every build and test command |
 
@@ -21,8 +23,10 @@ This folder is its own git repository. The HellForge one ignores it, so none of 
 | File | What it does |
 |---|---|
 | `editor_sync.cpp` | Connects the rest to HellForge: messages, screens, the game tick, the log |
-| `panel` | The F7 panel, the banner over the game, and the requests shown in F8 |
-| `lobby` | The messages between players: sends, votes, force-apply, mute |
+| `panel` | What the F7 panel's presses do. `panel_views`: its pages. `panel_lists`: the lists of fields. `panel_f8`: the requests in F8 and the banner over the game |
+| `ui` | The panel's widgets, which look like the F8 editor's |
+| `lobby` | The players and what they agree on: sends, votes, force-apply, mute |
+| `wire` | The messages' bytes, and the pieces of a send put together again |
 | `merge` | The three-way merge: yours, theirs, and the last version you shared |
 | `preset` | Reads, checks and writes the editor's preset format |
 | `editor_link` | Talks to the editor's API, when the editor has one |
@@ -32,27 +36,27 @@ This folder is its own git repository. The HellForge one ignores it, so none of 
 
 ## How it works
 
-- **A send is a snapshot.** It goes out in 960-byte pieces, and each player keeps the newest one from each sender.
+- **A send is a snapshot**, or a chosen part of one. It goes out in 960-byte pieces, and each player keeps the newest one
+  from each sender. A player who misses a piece asks for the send again, twice at most.
+- **A part says it is one.** What it leaves out is not taken for a reset, and its merge adds to the base.
 - **A merge compares three versions.** Both sides remember what was last merged, until the game closes. Only a field
   that both changed since then is a conflict.
 - **A force-apply needs every yes.** Each player's own copy checks that its player agreed before it applies anything.
 - **Nothing from the network is trusted.** Sizes, field names and values are checked, and the text is rewritten before
   the editor sees it.
+- **AUTO-MERGE takes no conflict.** It uses the same comparison as a review, and leaves every conflict to the player.
+- **UNDO is a merge too**: the old values of the fields that were touched, and a reset for those that were new.
+- **The panel is a class** that is given a lobby and an editor link, so a test can run several players.
 - **The editor saves, not the mod.** A saved value wins over a mod's live edit, so changes always go through the editor.
 
 ## Change it
 
-1. Edit the sources and run the tests from this folder:
-
-   ```sh
-   c++ -std=c++17 -Wall -Werror -fsanitize=address,undefined test/editor_sync_test.cpp \
-     install/mods/editor-sync/src/{preset,merge,lobby}.cpp -o /tmp/editor_sync_test && /tmp/editor_sync_test
-   ```
-
-2. Raise `version` in the manifest and in `src/version.h`; a test compares them. Raise `coopLevel` too when old and new copies cannot play together, and `PROTOCOL`
-   in `lobby.cpp` when their messages differ.
+1. Edit the sources and run `./test.sh`. It says ok for each check, or shows what failed.
+2. Raise `version` in the manifest and in `src/version.h`; a test compares them. When their messages differ, old and new copies
+   cannot play together: raise `coopLevel` too, and `PROTOCOL` in `src/wire.h`.
 3. If `native/mod-sdk/hellforge_editor.h` changed, copy it over the one in the mod's `src`.
-4. If the editor changed, run `./build-editor.sh`. It builds and tests the editor, then puts it in `install/app`.
+4. If the editor changed, run `./test.sh all`. It also builds and tests the editor, and puts it in `install/app`.
+5. Add a line to `CHANGELOG.md`.
 
 ## The log
 

@@ -226,7 +226,7 @@ static void TestForce()
         net[0].AskForce(mine);
         net.Run(1);
         uint32_t id = net[1].Current().offer->id;
-        std::string go = {'E', 'S', 1, 6, (char)id, 0, 0, 0};
+        std::string go = {'E', 'S', 2, 6, (char)id, 0, 0, 0};
         net[1].Message(1, go.data(), go.size(), net.now);
         Check(net[1].Current().phase == Phase::Voting, "a go-ahead without my own yes is ignored");
         net[1].Answer(true);
@@ -290,6 +290,50 @@ static void TestMute()
     Check(net[0].Current().phase == lobby::Phase::None, "muting during the vote is a no");
 }
 
+static void TestParts()
+{
+    Net net(2);
+    net.Run(1);
+    Fields all = F({{"a", "1"}, {"b", "1"}, {"c", "1"}});
+    net[0].SendChanges(all);
+    net.Run(2);
+    net[1].Merged(net[1].Offers().at(1));
+    net.Run(1);
+    Fields later = F({{"a", "2"}, {"b", "2"}, {"c", "1"}});
+    net[0].SendChanges(F({{"a", "2"}}), true, "just this\none");
+    net.Run(2);
+    lobby::OfferPtr offer = net[1].Offers().at(1);
+    Check(offer->part && offer->note == "just this?one", "a part of the changes goes out, with a cleaned note");
+    Check(net[0].Unsent(later) == 1, "the rest is still unsent");
+    merge::Plan plan = merge::Compare(all, offer->fields, net[1].Base(1), offer->part);
+    Check(plan.rows.size() == 1 && Is(plan, "a", State::Update, Choice::Theirs), "what a part leaves out is not taken for a reset");
+    net[1].Merged(offer);
+    net.Run(1);
+    Check(net[1].Base(1).size() == 3 && net[1].Base(1).at("a").value == "2" && net[0].Base(2).size() == 3, "its merge goes into the base on both sides");
+    net[0].SendChanges(F({{"a", "2"}, {"b", "2"}}));
+    net.Run(2);
+    offer = net[1].Offers().at(1);
+    plan = merge::Compare(later, offer->fields, net[1].Base(1), offer->part);
+    Check(Is(plan, "c", State::Removed, Choice::Mine) && plan.Resets().empty(), "a whole send without a field: they reset it, mine stays");
+    for (auto& r : plan.rows) if (r.key == "c") r.choice = Choice::Theirs;
+    Check(plan.Resets().size() == 1 && !plan.Taken().count("c"), "unless the player says so");
+    preset::Preset p;
+    std::string error, text = preset::Write("x", plan.Taken(), plan.Resets());
+    Check(preset::Read(text, &p, &error) && text.find("\"reset\": [\"c\"]") != std::string::npos, "and the preset for the editor names it");
+    Check(merge::GroupOf("AR-23 \xC2\xB7 Damage") == "AR-23" && merge::RestOf("AR-23 \xC2\xB7 Damage") == "Damage" && merge::GroupOf("x") == "Other", "a label's item and field");
+}
+
+static void TestVersions()
+{
+    Net net(2);
+    net.Run(1);
+    Check(net[0].Peers().at(2).version == VERSION, "each knows the other's version");
+    std::string old = {'E', 'S', 1, 1, 0, 0, 0, 0, 'Z'};
+    for (int i = 0; i < 5; i++) net[0].Message(9, old.data(), old.size(), net.now);
+    Check(net.Logged(0, "player 9 has another version of Editor Sync") == 1 && !net[0].Peers().count(9), "one that speaks another protocol is told of, once");
+    Check(net[0].History().size() == 1 && net[0].History()[0].text.find("Player 0009 has another version") == 0, "and it is in the history");
+}
+
 constexpr char BEGIN = 2, CHUNK = 3;
 static Fields Big()
 {
@@ -311,22 +355,28 @@ static void TestTransferLog()
     Check(!out.empty() && out == in && out.find("200 fields, ") == 0, "both sides log a send's ID, fields, size and hash alike");
 
     auto sendLosing = [&](char type, char index) {
-        net.loses = [=](const std::string& m) { return m[3] == type && (type == BEGIN || m[8] == index); };
+        net.loses = [=, lost = false](const std::string& m) mutable { return !lost && (lost = m[3] == type && (type == BEGIN || m[8] == index)); };
         net[0].SendChanges(big);
         net.Run(3);
         net.loses = nullptr;
+        net.Run(3);
     };
     sendLosing(CHUNK, 1);
-    Check(net.Logged(1, "send 2 from player 1 dropped: piece 1 is missing, piece 2 came") == 1 && net.Logged(1, "send 2 from player 1") == 2, "a lost piece is logged, once");
+    Check(net.Logged(1, "send 2 from player 1 dropped: piece 1 is missing, piece 2 came") == 1 && net.Logged(1, "send 2 from player 1 is here: 200 fields") == 1, "a lost piece is logged once, and the send comes again");
     sendLosing(BEGIN, 0);
-    Check(net.Logged(1, "send 3 from player 1 dropped: its start is missing") == 1 && net.Logged(1, "send 3 ") == 1, "a lost start is logged, once");
+    Check(net.Logged(1, "send 3 from player 1 dropped: its start is missing") == 1 && net.Logged(1, "send 3 from player 1 is here") == 1, "a lost start too");
     int last = (int)(preset::Pack(big).size() - 1) / 960;
     sendLosing(CHUNK, (char)last);
     net.Run(60);
-    Check(net.Logged(1, "send 4 from player 1 has stopped: piece " + std::to_string(last) + " never came") == 1, "a lost last piece is logged, once");
+    Check(net.Logged(1, "send 4 from player 1 dropped: piece " + std::to_string(last) + " never came") == 1 && net.Logged(1, "send 4 from player 1 is here") == 1, "and a lost last piece");
+    net.loses = [](const std::string& m) { return m[3] == CHUNK && m[8] == 1; };
+    net[0].SendChanges(big);
+    net.Run(30);
+    net.loses = nullptr;
+    Check(net.Logged(0, "send 5 again to player 2 going out") == 2 && net.Logged(0, "missed a piece of 5: not sent again") == 1, "a piece that is always lost is not sent for ever");
 
     auto begin = [&](char id, uint32_t bytes, char hash) {
-        std::string m = {'E', 'S', 1, BEGIN, id, 0, 0, 0, 0};
+        std::string m = {'E', 'S', 2, BEGIN, id, 0, 0, 0, 0};
         for (int i = 0; i < 4; i++) m += (char)(bytes >> (8 * i) & 0xFF);
         m += {hash, 0, 0, 0};
         net[1].Message(1, m.data(), m.size(), net.now);
@@ -334,12 +384,12 @@ static void TestTransferLog()
     begin(50, 1u << 30, 0);
     Check(net.Logged(1, "send 50 from player 1 dropped: too big, 1073741824 bytes") == 1, "one that is too big is logged");
     begin(51, 1, 7);
-    std::string chunk = {'E', 'S', 1, CHUNK, 51, 0, 0, 0, 0, 0, 0, 0, 'x'};
+    std::string chunk = {'E', 'S', 2, CHUNK, 51, 0, 0, 0, 0, 0, 0, 0, 'x'};
     net[1].Message(1, chunk.data(), chunk.size(), net.now);
     Check(net.Logged(1, "send 51 from player 1 dropped: wrong hash, 1 bytes") == 1, "a wrong hash is logged");
     net[1].Mute(1, true);
     sendLosing(0, 0);
-    Check(net.Logged(1, "send 5 from player 1 dropped: its sender is muted") == 1 && net.Logged(1, "send 5 ") == 1, "a muted player's send is logged, once");
+    Check(net.Logged(1, "send 6 from player 1 dropped: its sender is muted") == 1 && net.Logged(1, "send 6 ") == 1, "a muted player's send is logged, once");
 }
 
 static void TestVoteLog()
@@ -443,6 +493,8 @@ int main()
     TestForce();
     TestSends();
     TestMute();
+    TestParts();
+    TestVersions();
     TestTransferLog();
     TestVoteLog();
     TestLogKeepsOut();

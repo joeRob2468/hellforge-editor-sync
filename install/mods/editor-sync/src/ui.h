@@ -1,0 +1,64 @@
+/* The panel's widgets, drawn to look like the F8 editor's: its colours, text sizes, buttons and interface size. */
+#pragma once
+#include <string>
+#include "editor_link.h"
+#include "hellforge_mod.h"
+
+namespace ui
+{
+using editor_link::Theme;
+using editor_link::Tone;
+
+constexpr float TITLE = 22, LABEL = 15, SMALL = 13, TINY = 12, ROW = 30, BUTTON = 34;
+constexpr uint32_t NONE = 0;
+
+enum class Style { Normal, Primary, Danger, Disabled };
+
+/* A colour with another opacity, as the editor's washes. */
+constexpr uint32_t Wash(uint32_t colour, uint32_t alpha) { return (colour & 0x00FFFFFFu) | alpha << 24; }
+
+/* A line the player types: the overlay hands over keys, not text, so it takes letters, digits and a few signs. */
+struct Entry { std::string text; bool focus = false; };
+
+struct Scroll { float at = 0, grab = 0; bool held = false; };
+
+class Ui
+{
+public:
+    Theme theme;
+    const HfInput* in = nullptr;
+
+    /* A panel of w x h units in the middle of the screen, at the editor's interface size where that fits. */
+    void Begin(const HfDraw& draw, const HfInput& input, const Theme& look, float w, float h);
+    /* The sound of what was pressed since the last call. */
+    bool TakeSound(Tone* tone);
+
+    float Text(float x, float y, const std::string& s, float size, uint32_t colour, uint32_t align = HF_ALIGN_LEFT, uint32_t face = HF_FACE_BODY);
+    float Title(float x, float y, const std::string& s, float size, uint32_t colour, uint32_t align = HF_ALIGN_LEFT) { return Text(x, y, s, size, colour, align, HF_FACE_TITLE); }
+    float Width(const std::string& s, float size, uint32_t face = HF_FACE_BODY) const;
+    /* Text cut off at a column's edge. */
+    void Cell(float x, float y, float w, const std::string& s, uint32_t colour, float size = LABEL);
+    void Box(float x, float y, float w, float h, uint32_t fill, uint32_t outline = NONE);
+    bool Over(float x, float y, float w, float h) const;
+    bool Clicked(float x, float y, float w, float h, Tone tone = Tone::Click);
+    bool Button(float x, float y, float w, const std::string& label, Style style = Style::Normal, float h = BUTTON);
+    /* A small choice: filled when it is the one chosen. */
+    bool Pick(float x, float y, float w, const std::string& label, bool chosen, float h = 22);
+    bool Check(float x, float y, bool on, bool some = false);
+    void Type(Entry& entry, float x, float y, float w, const char* hint, size_t most);
+    void Clip(float x, float y, float w, float h);
+    void Unclip();
+    /* The wheel, the keys and the bar of a list `total` units long shown in h. */
+    void Scrolls(Scroll& scroll, float x, float y, float w, float h, float total);
+
+private:
+    const HfDraw* d = nullptr;
+    float ox = 0, oy = 0, k = 1;
+    bool clipped = false;
+    float cx = 0, cy = 0, cw = 0, ch = 0;
+    bool sounded = false;
+    Tone sound = Tone::Click;
+
+    bool KeyPressed(uint32_t key) const;
+};
+} // namespace ui
