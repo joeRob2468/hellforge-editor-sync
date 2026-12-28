@@ -16,9 +16,7 @@ enum { HF_EDITOR_READ = 1,     /* the saved changes; the answer is a preset, and
     HF_EDITOR_REPLACE = 3,     /* the same, every other saved change back to its default */
     HF_EDITOR_REPORT = 0x200u };
 /* A preset to MERGE may have "reset": ["key", ...] beside its fields: those keys' saved changes go back to default in the
- * same apply. A key that is in fields too is not reset, and one with nothing saved is no error.
- * A preset to MERGE or REPLACE may have "backup_name": what PRESETS calls the backups made before it, at most 40 bytes.
- * Past 10 backups the name with the most loses its oldest, so give what you apply again and again a name of its own. */
+ * same apply. A key that is in fields too is not reset, and one with nothing saved is no error. */
 /* answer: how it stands */
 enum { HF_EDITOR_WAITING = 0, HF_EDITOR_DONE = 1, HF_EDITOR_REFUSED = 2 /* the text says why */, HF_EDITOR_UNKNOWN = 3 };
 /* HfEditorBar.flags, and what bar returns */
@@ -53,7 +51,8 @@ typedef struct HfEditorApi
 {
     uint32_t size;    /* sizeof(HfEditorApi) of the editor */
     /* Queues a request, from any thread: its ticket, or 0 refused at once (a wrong one, or 8 of the mod's still wait).
-     * The editor answers one a frame, open or closed. MERGE and REPLACE first keep the player's changes as Backup presets. */
+     * The editor answers one a frame, open or closed. MERGE and REPLACE keep no copy of what they
+     * overwrite: READ first, to be able to put it back. What the player staged stays staged, but for the fields set. */
     uint32_t (*ask)(HfMod* mod, uint32_t what, const char* text, uint32_t bytes);
     /* A request's HF_EDITOR_... state; once it is answered, *bytes is the answer's length. An answer that fits capacity
      * is copied to text and forgotten, so call with text NULL for the length first. */

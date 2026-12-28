@@ -90,7 +90,7 @@ private:
     /* merging */
     lobby::OfferPtr offer; /* under review */
     merge::Plan plan, preview;
-    lobby::OfferPtr gapOk; /* the vote whose losses no backup holds this player has been told of */
+    lobby::OfferPtr gapOk; /* the vote whose losses UNDO cannot put back this player has been told of */
     bool staleOk = false, importForce = false;
     std::string import; /* the preset to import next, as F8 lists it */
     std::set<uint64_t> synced; /* players who get this one's changes, and whose changes merge, by themselves */
@@ -136,7 +136,7 @@ private:
     void StartReview(const lobby::OfferPtr& which);
     std::vector<std::string> NotTaken(const preset::Fields& wanted, const std::vector<std::string>& resets) const;
     void LogNotTaken(const std::vector<std::string>& fields) const;
-    void Apply(editor_link::What what, const char* backup, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<void(bool)> then);
+    void Apply(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<void(bool)> then);
     Undo UndoOf(const std::string& what, bool instead, const preset::Fields& fields, const std::vector<std::string>& resets) const;
     void PressUndo();
     void ForceByHand();

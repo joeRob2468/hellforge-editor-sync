@@ -168,7 +168,7 @@ void Panel::DrawForceAsked(float y)
     ui.Text(EDGE + 16, y + 52, what.empty() ? "Your F8 changes are the same as theirs already." : "All your F8 changes would be replaced: " + what + ".", LABEL, ui.theme.text);
     std::string gap = Gap();
     if (!gap.empty()) ui.Cell(EDGE + 16, y + 74, BODY - 32, gap, ui.theme.error, SMALL);
-    else ui.Text(EDGE + 16, y + 74, mine.live ? "Nothing happens unless everyone agrees. Then it is applied at once. Backups of yours, staged ones too, are kept in PRESETS." :
+    else ui.Text(EDGE + 16, y + 74, mine.live ? "Nothing happens unless everyone agrees. UNDO puts yours back until the game closes. To keep them longer, EXPORT in F8 first." :
         "Nothing happens unless everyone agrees. Your last export stays in PRESETS as your backup. Changes F8 can't export are lost.", SMALL, ui.theme.faint);
     if (ui.Button(W - EDGE - 216, y + 96, 200, "SEE WHAT CHANGES")) { ComparePreview(); Go(View::Preview); return; }
     if (f.own == Vote::Yes) { ui.Text(EDGE + 16, y + 113, "You agreed. Waiting for the others.", LABEL, ui.theme.ok); return; }

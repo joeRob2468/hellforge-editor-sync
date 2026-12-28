@@ -1,12 +1,12 @@
 # Changelog
 
-What changed in each version of Editor Sync, newest first. 0.6.3 is the first public one, a pre-release.
+What changed in each version of Editor Sync, newest first. 0.6.4 is the first public one, a pre-release.
 
-## 0.6.3
+## 0.6.4
 
 It needs the editor that comes with it.
 
-- Every merge by SYNC has a backup. Past 10 backups, the name with the most loses its oldest, so SYNC pushes out only its own.
+- No more `Backup` presets. UNDO puts the last merge back until the game closes; EXPORT in F8 keeps your changes for good.
 - The editor's API is smaller: it holds only what other mods can use too.
 
 ## 0.6.2

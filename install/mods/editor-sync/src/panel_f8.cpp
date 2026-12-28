@@ -19,7 +19,7 @@ void Panel::CountLoss()
             lost += theirs == asked->fields.end() || !preset::SameValue(theirs->second.value, own.second.value);
         }
         size_t gone = mine.leftOut.size();
-        if (gone > 0) loss = "You would lose " + Count(lost + gone, "change") + ", " + std::to_string(gone) + " for good (no backup). ";
+        if (gone > 0) loss = "You would lose " + Count(lost + gone, "change") + ", " + std::to_string(gone) + " for good (no undo). ";
         else loss = lost == 0 ? ". You lose nothing" : ". You would lose " + Count(lost, "change");
     });
 }

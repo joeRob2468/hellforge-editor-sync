@@ -45,7 +45,6 @@ struct Desk : editor_link::Link
     std::string stuck;                 /* a key it does not take */
     uint32_t number = 1;
     std::vector<std::string> leftOut; /* changes a preset cannot hold */
-    std::string backup;                /* what the last apply called its backup */
     int over = 0, instead = 0, reads = 0, press = 0;
     std::vector<std::function<void()>> queue;
     editor_link::Bar bar;
@@ -74,8 +73,6 @@ struct Desk : editor_link::Link
             std::string error;
             preset::Read(text, &p, &error);
             if (what == editor_link::APPLY_INSTEAD) { instead++; saved.clear(); leftOut.clear(); } else over++;
-            size_t name = text.find("\"backup_name\": \"");
-            backup = name == std::string::npos ? "" : text.substr(name + 16, text.find('"', name + 16) - name - 16);
             size_t at = text.find("\"reset\": ["), end = at == std::string::npos ? at : text.find(']', at);
             for (auto it = saved.begin(); it != saved.end();)
                 if (at != std::string::npos && text.substr(at, end - at).find("\"" + it->first + "\"") != std::string::npos) it = saved.erase(it); else ++it;
@@ -368,18 +365,18 @@ static void TestGap()
     b.desk.leftOut = {"Bile Titan \xC2\xB7 Family", "Patrol \xC2\xB7 Size"};
     b.desk.number++;
     w.Look(1);
-    Check(!Saw("backed up") && Logged(b, "2 changes cannot be sent or backed up: Bile Titan"), "without a vote only the log names them");
+    Check(!Saw("gone for good") && Logged(b, "2 changes cannot be sent, or put back by UNDO: Bile Titan"), "without a vote only the log names them");
     a.lobby.AskForce(a.desk.saved);
     w.Run(2);
     w.Look(1);
-    Check(Saw("gone for good: Bile Titan") && Saw("AGREE"), "the vote names them");
+    Check(Saw("gone for good, even with UNDO: Bile Titan") && Saw("AGREE"), "the vote names them");
     w.Click(1, "AGREE");
     w.Run(8);
     Check(b.desk.instead == 0 && a.lobby.Current().phase == lobby::Phase::Voting, "the first press only warns");
     w.Look(1);
     Check(w.Click(1, "AGREE AND LOSE 2"), "the button says so");
     w.Run(8);
-    Check(b.desk.instead == 1 && b.desk.backup == "Before using another player's", "the second one agrees");
+    Check(b.desk.instead == 1, "the second one agrees");
     a.lobby.StopForce();
     w.Close(1);
     b.desk.leftOut = {"Patrol \xC2\xB7 Size"};
@@ -388,7 +385,7 @@ static void TestGap()
     w.Run(10);
     a.lobby.AskForce(a.desk.saved);
     w.Run(2);
-    Check(b.desk.bar.text.find("You would lose 1 change, 1 for good (no backup). Kay-Steam wants") == 0, "and F8 says it too");
+    Check(b.desk.bar.text.find("You would lose 1 change, 1 for good (no undo). Kay-Steam wants") == 0, "and F8 says it too");
 }
 
 static void TestInEditor()
@@ -446,7 +443,6 @@ static void TestSync()
     w.Click(1, "SYNC: OFF");
     w.Run(4);
     Check(b.desk.over == 1 && b.desk.saved["1"].value == "1" && b.desk.saved["2"].value == "9", "theirs too: it takes what does not conflict, and leaves what does");
-    Check(b.desk.backup == "Before SYNC", "with a backup under a name of its own");
     Check(b.lobby.Offers().size() == 1 && a.lobby.Offers().size() == 1 && a.desk.saved["2"].value == "1", "the conflict waits for a review, on both sides");
     w.Click(1, "REVIEW");
     w.Click(1, "MINE", 0);

@@ -68,8 +68,8 @@ static void TestPreset()
 static void TestForTheEditor()
 {
     preset::Preset p;
-    std::string error, text = preset::Write("n", F({{"a", "1"}}), {"b"}, "Before \"x\"");
-    Check(text.find("\"backup_name\": \"Before \\\"x\\\"\"") != std::string::npos && preset::Read(text, &p, &error) && p.fields.size() == 1 && p.leftOut.empty(), "a backup's name is written");
+    std::string error, text = preset::Write("n", F({{"a", "1"}}), {"b"});
+    Check(preset::Read(text, &p, &error) && p.fields.size() == 1 && p.leftOut.empty(), "a preset with resets is read back");
     Check(preset::Read("{\"format\":\"hd2r-editor-preset\",\"left_out\":[\"Bile Titan\",7],\"fields\":[]}", &p, &error) && p.leftOut.size() == 2 && p.leftOut[0] == "Bile Titan", "what a preset cannot hold is read");
 }
 

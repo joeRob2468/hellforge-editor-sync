@@ -52,7 +52,7 @@ void Panel::SetMine(const std::string& text)
 void Panel::LogLeftOut(const std::vector<std::string>& before) const
 {
     if (before == mine.leftOut) return;
-    std::string line = std::to_string(mine.leftOut.size()) + " changes cannot be sent or backed up";
+    std::string line = std::to_string(mine.leftOut.size()) + " changes cannot be sent, or put back by UNDO";
     for (auto& label : mine.leftOut) line += (&label == &mine.leftOut[0] ? ": " : ", ") + label;
     Log(preset::Clean(line, 900));
 }
@@ -162,11 +162,11 @@ Panel::Undo Panel::UndoOf(const std::string& what, bool instead, const preset::F
 }
 
 /* A preset through the editor: applied, saved, and read back to see that it took. mine is as the editor just gave it. */
-void Panel::Apply(editor_link::What what, const char* backup, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<void(bool)> then)
+void Panel::Apply(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<void(bool)> then)
 {
     working = true;
     Undo back = UndoOf(done.shown, what == editor_link::APPLY_INSTEAD, fields, resets);
-    link.Ask(what, preset::Write("Editor Sync", fields, resets, backup), [this, fields, resets, done, then, back](bool ok, const std::string& text) {
+    link.Ask(what, preset::Write("Editor Sync", fields, resets), [this, fields, resets, done, then, back](bool ok, const std::string& text) {
         working = false;
         if (!ok) { Say(text); then(false); return; }
         undo = back;
@@ -185,7 +185,7 @@ void Panel::PressUndo()
     Log("UNDO pressed");
     WithChanges([this] {
         Undo back = undo;
-        Apply(editor_link::APPLY_OVER, "Before UNDO", back.fields, back.resets, "Undone: your settings are as they were before", [](bool) {});
+        Apply(editor_link::APPLY_OVER, back.fields, back.resets, "Undone: your settings are as they were before", [](bool) {});
     });
 }
 
@@ -211,18 +211,18 @@ void Panel::ForceLinked()
         working = false;
         if (lobby.Current().offer != agreed) return;
         if (!ok) { Say(why); ForceByHand(); return; }
-        Apply(editor_link::APPLY_INSTEAD, "Before using another player's", agreed->fields, {}, Line(agreed->name, IdOf(agreed->from)) + "'s settings are applied and saved", [this, agreed](bool applied) {
+        Apply(editor_link::APPLY_INSTEAD, agreed->fields, {}, Line(agreed->name, IdOf(agreed->from)) + "'s settings are applied and saved", [this, agreed](bool applied) {
             if (lobby.Current().offer != agreed) return;
             if (applied) lobby.ForceApplied(); else ForceByHand();
         });
     });
 }
 
-/* What a yes loses for good, "" nothing: a replace resets these, and neither a backup nor UNDO has them. */
+/* What a yes loses for good, "" nothing: a replace resets these, and UNDO does not have them. */
 std::string Panel::Gap() const
 {
     if (mine.leftOut.empty()) return "";
-    std::string out = Count(mine.leftOut.size(), "change") + " of yours can't be backed up and would be gone for good: ";
+    std::string out = Count(mine.leftOut.size(), "change") + " of yours would be gone for good, even with UNDO: ";
     for (size_t i = 0; i < mine.leftOut.size() && i < 3; i++) out += (i ? ", " : "") + mine.leftOut[i];
     return out + (mine.leftOut.size() > 3 ? " and " + std::to_string(mine.leftOut.size() - 3) + " more" : "");
 }
@@ -232,7 +232,7 @@ void Panel::Agree()
     const lobby::OfferPtr& asked = lobby.Current().offer;
     if (!mine.leftOut.empty() && gapOk != asked)
     {
-        Log("AGREE pressed: told first what no backup holds");
+        Log("AGREE pressed: told first what UNDO cannot put back");
         gapOk = asked;
         Say("Not agreed yet: some of your changes would be gone for good. Press the button again to go on.");
         return;
@@ -316,7 +316,7 @@ void Panel::MergeLinked()
         preset::Fields taken = plan.Taken();
         std::vector<std::string> resets = plan.Resets();
         if (taken.empty() && resets.empty()) { FinishMerge(); Say("Merged: you kept your own values", true); return; }
-        Apply(editor_link::APPLY_OVER, "Before a merge", taken, resets, Line(offer->name, IdOf(offer->from)) + "'s changes are merged and saved", [this](bool ok) { if (ok) FinishMerge(); });
+        Apply(editor_link::APPLY_OVER, taken, resets, Line(offer->name, IdOf(offer->from)) + "'s changes are merged and saved", [this](bool ok) { if (ok) FinishMerge(); });
     });
 }
 
@@ -364,7 +364,7 @@ void Panel::AutoMerge()
         if (taken.empty()) { if (open == 0) lobby.Merged(next, of.NotTaken()); return; }
         Line done = Line(next->name, IdOf(next->from)) + "'s changes are merged and saved";
         if (open > 0) done = done + ", " + Count((size_t)open, "conflict") + " left for you";
-        Apply(editor_link::APPLY_OVER, "Before SYNC", taken, {}, done, [this, next, open, kept = of.NotTaken()](bool ok) { if (ok && open == 0) lobby.Merged(next, kept); });
+        Apply(editor_link::APPLY_OVER, taken, {}, done, [this, next, open, kept = of.NotTaken()](bool ok) { if (ok && open == 0) lobby.Merged(next, kept); });
     });
 }
 

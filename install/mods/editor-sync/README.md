@@ -63,7 +63,7 @@ If a piece gets lost on the way, it is sent again by itself.
 
 1. In F7, press REVIEW beside their name, or open the REVIEW tab. NEXT PLAYER goes on to what another one sent.
 2. Decide each conflict: MINE or THEIRS. The buttons on an item's line decide all of its fields.
-3. Press MERGE. With the download's editor, your changes before it are kept as `Backup` presets in F8 > PRESETS.
+3. Press MERGE. UNDO takes it back, until the game closes.
 
 SHOW lists the changes that need no decision too, with these marks:
 
@@ -91,19 +91,16 @@ Press SYNC beside a player's name. They press SYNC beside yours.
 
 1. Press MAKE EVERYONE USE MINE in F7, then ASK THEM NOW. Anyone can ask.
 2. Every other player presses AGREE. SEE WHAT CHANGES lists every field first.
-3. Every player's changes are replaced. With the download's editor, `Backup` presets keep what they had.
+3. Every player's changes are replaced. To be able to go back after the game closed, press EXPORT in F8 > PRESETS before you agree.
 
 One refusal, a player joining or leaving, or 3 minutes without an answer stops it.
 
-## Undo, backups and muting
+## Undo and muting
 
 - UNDO in F7 puts back what the last merge or MAKE EVERYONE USE MINE changed, and nothing else. It needs the download's editor and
   works until the game closes.
-- The download's editor keeps your changes as a `Backup` preset before each merge and before another player's settings replace yours, and what you staged
-  as `Backup staged`. To go back, press RESET TO DEFAULTS in F8, IMPORT one
-  in PRESETS and press APPLY.
-- It keeps 10 of each kind, each named after what came next: `Before a merge`, `Before SYNC`. Past 10, the name with the most
-  loses its oldest, so SYNC does not push out the others. SAVE OVER or rename one to keep it for good.
+- UNDO knows only the last one, and a merge by SYNC counts. No backup is made: to keep your changes for good, press EXPORT in F8 > PRESETS.
+  To go back to an export, press RESET TO DEFAULTS in F8, IMPORT it in PRESETS and press APPLY.
 - MUTE shows when you point at a player in F7. It drops what they send and refuses their requests until you leave the lobby.
 
 ## If something goes wrong
@@ -120,6 +117,6 @@ One refusal, a player joining or leaving, or 3 minutes without an answer stops i
 ## Limits
 
 - Only players with Editor Sync are asked by MAKE EVERYONE USE MINE. Others keep their own settings.
-- Changes the editor cannot export are not sent and are not in the `Backup` preset. Another player's settings reset them too, and
+- Changes the editor cannot export are not sent. Another player's settings reset them too, and
   UNDO cannot bring them back.
 - Some fields take effect at the next respawn or mission, as with APPLY.
