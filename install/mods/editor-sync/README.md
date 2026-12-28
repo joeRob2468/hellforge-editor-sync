@@ -102,8 +102,8 @@ One refusal, a player joining or leaving, or 3 minutes without an answer stops i
 - The download's editor keeps your changes as a `Backup` preset before each merge and before another player's settings replace yours, and what you staged
   as `Backup staged`. To go back, press RESET TO DEFAULTS in F8, IMPORT one
   in PRESETS and press APPLY.
-- It keeps the newest 10 of each kind, each named after what came next: `Before a merge`, `Before
-  SYNC`. A row of merges by SYNC keeps one, from before the first. SAVE OVER or rename one to keep it for good.
+- It keeps 10 of each kind, each named after what came next: `Before a merge`, `Before SYNC`. Past 10, the name with the most
+  loses its oldest, so SYNC does not push out the others. SAVE OVER or rename one to keep it for good.
 - MUTE shows when you point at a player in F7. It drops what they send and refuses their requests until you leave the lobby.
 
 ## If something goes wrong

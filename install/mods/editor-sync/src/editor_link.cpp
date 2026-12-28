@@ -100,7 +100,7 @@ void EditorLink::Poll(uint64_t now)
     {
         /* a report names every field left out, which the log then has */
         uint32_t what = r.what == CHANGES ? HF_EDITOR_READ : r.what == APPLY_INSTEAD ? HF_EDITOR_REPLACE : HF_EDITOR_MERGE;
-        if (r.what != CHANGES && CanReset()) what |= HF_EDITOR_REPORT | (r.what == APPLY_OFTEN ? HF_EDITOR_ONE_BACKUP : 0u);
+        if (r.what != CHANGES && CanReset()) what |= HF_EDITOR_REPORT;
         r.ticket = Found() ? api->ask(mod, what, r.text.data(), (uint32_t)r.text.size()) : 0;
         r.asked = now;
         if (r.ticket == 0) Finish(false, SILENT);

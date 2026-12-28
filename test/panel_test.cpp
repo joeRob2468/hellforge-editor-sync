@@ -46,7 +46,7 @@ struct Desk : editor_link::Link
     uint32_t number = 1;
     std::vector<std::string> leftOut; /* changes a preset cannot hold */
     std::string backup;                /* what the last apply called its backup */
-    int often = 0, over = 0, instead = 0, reads = 0, press = 0;
+    int over = 0, instead = 0, reads = 0, press = 0;
     std::vector<std::function<void()>> queue;
     editor_link::Bar bar;
     std::vector<editor_link::Tone> tones;
@@ -74,7 +74,6 @@ struct Desk : editor_link::Link
             std::string error;
             preset::Read(text, &p, &error);
             if (what == editor_link::APPLY_INSTEAD) { instead++; saved.clear(); leftOut.clear(); } else over++;
-            often += what == editor_link::APPLY_OFTEN;
             size_t name = text.find("\"backup_name\": \"");
             backup = name == std::string::npos ? "" : text.substr(name + 16, text.find('"', name + 16) - name - 16);
             size_t at = text.find("\"reset\": ["), end = at == std::string::npos ? at : text.find(']', at);
@@ -447,7 +446,7 @@ static void TestSync()
     w.Click(1, "SYNC: OFF");
     w.Run(4);
     Check(b.desk.over == 1 && b.desk.saved["1"].value == "1" && b.desk.saved["2"].value == "9", "theirs too: it takes what does not conflict, and leaves what does");
-    Check(b.desk.often == 1 && b.desk.backup == "Before SYNC", "with one named backup for all in a row");
+    Check(b.desk.backup == "Before SYNC", "with a backup under a name of its own");
     Check(b.lobby.Offers().size() == 1 && a.lobby.Offers().size() == 1 && a.desk.saved["2"].value == "1", "the conflict waits for a review, on both sides");
     w.Click(1, "REVIEW");
     w.Click(1, "MINE", 0);

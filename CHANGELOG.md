@@ -1,6 +1,13 @@
 # Changelog
 
-What changed in each version of Editor Sync, newest first. None is released yet.
+What changed in each version of Editor Sync, newest first. 0.6.3 is the first public one, a pre-release.
+
+## 0.6.3
+
+It needs the editor that comes with it.
+
+- Every merge by SYNC has a backup. Past 10 backups, the name with the most loses its oldest, so SYNC pushes out only its own.
+- The editor's API is smaller: it holds only what other mods can use too.
 
 ## 0.6.2
 

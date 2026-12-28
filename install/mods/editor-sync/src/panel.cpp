@@ -364,7 +364,7 @@ void Panel::AutoMerge()
         if (taken.empty()) { if (open == 0) lobby.Merged(next, of.NotTaken()); return; }
         Line done = Line(next->name, IdOf(next->from)) + "'s changes are merged and saved";
         if (open > 0) done = done + ", " + Count((size_t)open, "conflict") + " left for you";
-        Apply(editor_link::APPLY_OFTEN, "Before SYNC", taken, {}, done, [this, next, open, kept = of.NotTaken()](bool ok) { if (ok && open == 0) lobby.Merged(next, kept); });
+        Apply(editor_link::APPLY_OVER, "Before SYNC", taken, {}, done, [this, next, open, kept = of.NotTaken()](bool ok) { if (ok && open == 0) lobby.Merged(next, kept); });
     });
 }
 
