@@ -11,23 +11,67 @@ using ui::SMALL;
 using ui::Style;
 using ui::TINY;
 
-constexpr float BODY = W - 2 * EDGE;
+constexpr float BODY = W - 2 * EDGE, ROWS = 40;
+constexpr uint32_t KEY_TAB = 0x09;
 
-void Panel::DrawFrame()
+void Panel::OpenTab(View to)
 {
-    ui.Box(-3, -3, W + 6, H + 6, 0x50000000);
-    ui.Box(0, 0, W, H, ui.theme.panel, ui.theme.line);
-    ui.Box(0, 0, W, HEAD, ui.theme.header);
-    ui.Box(0, 0, W, 3, ui.theme.gold);
-    ui.Title(EDGE, HEAD / 2 + 1, "EDITOR SYNC", ui::TITLE, ui.theme.text);
-    ui.Box(0, H - FOOT, W, FOOT, ui.theme.header);
+    if (to != View::Review) { Go(to); return; }
+    const auto& offers = lobby.Offers();
+    if (offers.empty()) return;
+    auto same = offer ? offers.find(offer->from) : offers.end();
+    StartReview(same != offers.end() && same->second == offer ? offer : offers.begin()->second);
 }
 
-/* Without the editor's API the last EXPORT stands for this player's changes, so it has to be a new one. */
-void Panel::DrawExport(float y)
+/* As the F8 editor's: the title, the tabs, and the X at the right end. */
+void Panel::DrawHeader()
 {
-    std::string line = !mine.error.empty() ? "Your last export can't be used: " + mine.error : !mine.fresh ? "Your export is out of date. Press F8 > PRESETS > EXPORT, then come back." : "";
-    if (!line.empty()) ui.Text(EDGE, y, line, LABEL, ui.theme.error);
+    ui.Box(-4, -4, W + 8, H + 8, 0x50000000);
+    ui.Box(0, 0, W, H, ui.theme.panel);
+    ui.Box(0, 0, W, HEAD, ui.theme.header);
+    ui.Box(0, HEAD - 1, W, 1, ui.theme.line);
+    float x = EDGE + ui.Title(EDGE, HEAD / 2, "EDITOR", ui::TITLE, ui.theme.text) + 8;
+    x += ui.Title(x, HEAD / 2, "SYNC", ui::TITLE, ui::BRAND) + 24;
+
+    std::vector<std::pair<View, std::string>> tabs = {{View::Lobby, "LOBBY"}, {View::Send, "SEND"}};
+    const size_t offers = lobby.Offers().size();
+    if (offers > 0 || view == View::Review) tabs.push_back({View::Review, offers > 0 ? "REVIEW  " + std::to_string(offers) : "REVIEW"});
+    tabs.push_back({View::History, "HISTORY"});
+    const View at = view == View::Preview || view == View::Next ? View::Lobby : view;
+    View to = view;
+    for (size_t i = 0; i < tabs.size(); i++)
+    {
+        if (ui.Tab(x, HEAD, tabs[i].second, tabs[i].first == at)) to = tabs[i].first;
+        if (ui.KeyPressed(KEY_TAB) && !search.focus && tabs[i].first == at) to = tabs[(i + 1) % tabs.size()].first;
+    }
+    if (ui.KeyPressed(KEY_TAB)) search.focus = false;
+    if (ui.Close(W - 50, 12)) { Log("closed with the X"); closeAsked = true; }
+    if (lobby.Current().phase != Phase::None && at != View::Lobby && ui.Chip(W - 62, HEAD / 2, lobby.Current().mine ? "YOUR REQUEST" : "ANSWER NEEDED")) to = View::Lobby;
+    if (to != view) OpenTab(to);
+}
+
+/* A page's title and the line under it. Without the editor's API the last EXPORT stands for this player's changes, so
+ * that line says when it has to be a new one. */
+void Panel::DrawHeading(const std::string& title, const std::string& about, float w)
+{
+    ui.Title(EDGE, HEAD + 25, title, ui::HEADING, ui.theme.text);
+    const bool export_ = view == View::Lobby || view == View::Send || view == View::Review, loss = view == View::Preview && !mine.leftOut.empty();
+    std::string wrong = !export_ ? "" : !mine.error.empty() ? "Your last export can't be used: " + mine.error : !mine.fresh ? "Your export is out of date. Press F8 > PRESETS > EXPORT, then come back." : "";
+    ui.Cell(EDGE, HEAD + 48, w, wrong.empty() ? about : wrong, wrong.empty() && !loss ? ui.theme.faint : ui.theme.error, SMALL);
+}
+
+/* A table's column titles. */
+void Panel::DrawStrip(float y, const std::vector<std::pair<float, const char*>>& columns)
+{
+    ui.Box(0, y, W, STRIP, ui.theme.header);
+    for (auto& c : columns) ui.Title(c.first, y + STRIP / 2, c.second, TINY, ui.theme.faint);
+}
+
+/* A table row's wash under the mouse; the middle of its text. */
+float Panel::DrawRow(float y)
+{
+    if (ui.Over(8, y, W - 16, ROWS)) ui.Box(8, y + 2, W - 16, ROWS - 4, ui.theme.hover);
+    return y + ROWS / 2;
 }
 
 /* The players a force-apply asks, the first few by name. */
@@ -49,33 +93,34 @@ bool Panel::CanSend() const
     return Ready() && mine.any && !working && status.inLobby && !lobby.Peers().empty() && lobby.Sending() < 0 && lobby.Current().phase == Phase::None;
 }
 
-/* What this player can do for the others, in one row; the line under it says what the button under the mouse does. */
-void Panel::DrawActions(float y)
+/* The second press of MAKE EVERYONE USE MINE, or CANCEL. True while it waits for one. */
+bool Panel::DrawArmed(float x)
 {
-    const float send = 260, choose = 220, all = 260, second = EDGE + send + 12, third = second + choose + 12, h = 40;
-    float going = lobby.Sending();
-    bool can = CanSend(), news = lobby.Peers().empty() || lobby.Unsent(mine.fields) > 0;
-    std::string label = going >= 0 ? "SENDING..." : !mine.any ? "NOTHING CHANGED IN F8" : !news ? "ALL SENT" : mine.fields.size() == 1 ? "SEND 1 CHANGE" : "SEND ALL " + Count(mine.fields.size(), "CHANGE");
-    if (label.back() == 's') label.back() = 'S';
-    if (ui.Button(EDGE, y, send, label, can && news ? Style::Primary : Style::Disabled, h)) { Send(false, false); return; }
-    if (going >= 0) ui.Box(EDGE, y + h - 3, send * going, 3, ui.theme.gold);
-    if (ui.Button(second, y, choose, "CHOOSE WHAT TO SEND", Ready() && mine.any ? Style::Normal : Style::Disabled, h)) { OpenChoose(); return; }
+    if (!forceArmed) return false;
+    if (ui.Button(x - 110, ACTIONS, 100, "CANCEL")) { forceArmed = false; return true; }
+    if (ui.Button(x, ACTIONS, W - EDGE - x, "ASK THEM NOW", Style::Danger)) { forceArmed = false; Send(true, false); }
+    return true;
+}
+
+/* In the F8 editor's order: the gold one first, then the way back, and the red one at the end. */
+void Panel::DrawActions()
+{
+    const float all = 240, undoW = 100, send = 210, third = W - EDGE - all, second = third - 10 - undoW, first = second - 10 - send;
+    const bool can = CanSend(), news = lobby.Peers().empty() || lobby.Unsent(mine.fields) > 0;
     forceArmed = forceArmed && can;
-    if (ui.Button(third, y, all, forceArmed ? "ASK THEM NOW" : "MAKE EVERYONE USE MINE", can ? Style::Danger : Style::Disabled, h))
-    {
-        if (forceArmed) { forceArmed = false; Send(true, false); return; }
-        forceArmed = true;
-    }
-    if (forceArmed && ui.Link(third + all + 18, y + h / 2, "CANCEL")) forceArmed = false;
+    if (DrawArmed(third)) return;
 
-    const float hint = y + h + 18;
-    if (forceArmed) ui.Text(EDGE, hint, "All F8 changes of " + Names() + " are replaced with yours, but only if all of them agree.", SMALL, ui.theme.error);
-    else if (ui.Over(EDGE, y, send + 12 + choose, h)) ui.Text(EDGE, hint, "They look at your changes and take what they want. Nothing of theirs changes until then.", SMALL, ui.theme.faint);
-    else if (ui.Over(third, y, all, h)) ui.Text(EDGE, hint, "Replaces everyone's F8 settings with yours. You are asked once more, and then all of them have to agree.", SMALL, ui.theme.faint);
+    const float going = lobby.Sending();
+    std::string label = going >= 0 ? "SENDING..." : !mine.any ? "NOTHING TO SEND" : !news ? "ALL SENT" : mine.fields.size() == 1 ? "SEND 1 CHANGE" : "SEND ALL " + std::to_string(mine.fields.size()) + " CHANGES";
+    if (ui.Button(first, ACTIONS, send, label, can && news ? Style::Primary : Style::Disabled)) { Send(false, false); return; }
+    if (going >= 0) ui.Box(first, ACTIONS + ui::BUTTON - 3, send * going, 3, ui.theme.gold);
+    const bool undoes = (!undo.fields.empty() || !undo.resets.empty()) && link.CanReset();
+    if (ui.Button(second, ACTIONS, undoW, "UNDO", undoes && !working ? Style::Normal : Style::Disabled)) { PressUndo(); return; }
+    if (ui.Button(third, ACTIONS, all, "MAKE EVERYONE USE MINE", can ? Style::Danger : Style::Disabled)) forceArmed = true;
 
-    if ((undo.fields.empty() && undo.resets.empty()) || !link.CanReset() || forceArmed) return;
-    if (ui.Button(W - EDGE - 110, y, 110, "UNDO", working ? Style::Disabled : Style::Normal, h)) { PressUndo(); return; }
-    if (ui.Over(W - EDGE - 110, y, 110, h)) ui.Text(W - EDGE, hint, "Undoes: " + undo.what, SMALL, ui.theme.faint, HF_ALIGN_RIGHT);
+    if (ui.Over(first, ACTIONS, send, ui::BUTTON)) hint = !mine.any ? "Nothing is changed in F8. Edit a field there, then press APPLY." : "They look at your changes and take what they want. Nothing of theirs changes until then.";
+    if (ui.Over(second, ACTIONS, undoW, ui::BUTTON)) hint = undoes ? "Undoes: " + undo.what : "Undoes the last merge. There is nothing to undo yet.";
+    if (ui.Over(third, ACTIONS, all, ui::BUTTON)) hint = "Replaces everyone's F8 settings with yours. You are asked once more, and then all of them have to agree.";
 }
 
 /* It says what is lost for good, and has to be pressed again after that. */
@@ -140,22 +185,20 @@ void Panel::DrawForceApply(float y)
 
 void Panel::DrawPlayer(uint64_t id, const lobby::Peer& peer, float y)
 {
-    const float sync = W - EDGE - 146;
-    bool muted = lobby.Muted(id), on = synced.count(id) != 0, over = ui.Over(EDGE, y, BODY - 16, 40);
-    if (over) ui.Box(EDGE, y, BODY - 16, 40, ui.theme.hover);
-    ui.Cell(EDGE + 12, y + 20, 400, lobby.NameOf(id), muted ? ui.theme.faint : ui.theme.text);
-    std::string about = !peer.version.empty() && peer.version != VERSION ? "has version " + peer.version + ", you have " + VERSION : "";
-    if (muted) about = "muted";
-    else if (link.Found() && ui.Over(sync, y + 4, 120, 32)) about = "They get your changes and you get theirs. Conflicts wait for you.";
-    ui.Text(sync - 100, y + 20, about, SMALL, ui.theme.faint, HF_ALIGN_RIGHT);
-    if ((over || muted) && ui.Link(sync - 18, y + 20, muted ? "UNMUTE" : "MUTE", HF_ALIGN_RIGHT))
+    const float w = 120, sync = W - EDGE - w, cy = DrawRow(y);
+    const bool muted = lobby.Muted(id), on = synced.count(id) != 0, over = ui.Over(8, y, W - 16, ROWS);
+    ui.Cell(EDGE, cy, 400, lobby.NameOf(id), muted ? ui.theme.faint : ui.theme.text);
+    std::string about = muted ? "muted" : !peer.version.empty() && peer.version != VERSION ? "has version " + peer.version + ", you have " + VERSION : "";
+    ui.Text(sync - 100, cy, about, SMALL, ui.theme.faint, HF_ALIGN_RIGHT);
+    if (link.Found() && !muted && ui.Over(sync, y + 4, w, ROWS - 8)) hint = "They get your changes and you get theirs, by themselves. Conflicts wait for you.";
+    if ((over || muted) && ui.Link(sync - 18, cy, muted ? "UNMUTE" : "MUTE", HF_ALIGN_RIGHT))
     {
         Log(muted ? "UNMUTE pressed" : "MUTE pressed");
         synced.erase(id);
         lobby.Mute(id, !muted);
         return;
     }
-    if (!link.Found() || muted || !ui.Button(sync, y + 4, 120, on ? "SYNC: ON" : "SYNC: OFF", on ? Style::Primary : Style::Normal, 32)) return;
+    if (!link.Found() || muted || !ui.Button(sync, y + 4, w, on ? "SYNC: ON" : "SYNC: OFF", on ? Style::Primary : Style::Normal, ROWS - 8)) return;
     if (on) synced.erase(id); else synced.insert(id);
     autoTried.clear();
     autoAt = now;
@@ -164,22 +207,24 @@ void Panel::DrawPlayer(uint64_t id, const lobby::Peer& peer, float y)
 
 void Panel::DrawPlayers(float y)
 {
-    ui.Title(EDGE, y + 14, "PLAYERS WITH EDITOR SYNC", SMALL, ui.theme.faint);
-    y += 30;
-    if (lobby.Peers().empty()) ui.Text(EDGE + 12, y + 16, "Nobody else yet", LABEL, ui.theme.dim);
-    for (auto& p : lobby.Peers()) { DrawPlayer(p.first, p.second, y); y += 42; }
+    DrawStrip(y, {{EDGE, "PLAYERS WITH EDITOR SYNC"}});
+    y += STRIP + 4;
+    if (lobby.Peers().empty()) ui.Text(EDGE, y + 18, "Nobody else yet", SMALL, ui.theme.faint);
+    for (auto& p : lobby.Peers()) { DrawPlayer(p.first, p.second, y); y += ROWS; }
 }
 
 void Panel::DrawOffers(float& y)
 {
     lobby::OfferPtr review, dismiss;
+    DrawStrip(y, {{EDGE, "SENT TO YOU"}});
+    y += STRIP + 4;
     for (auto& [from, sent] : lobby.Offers())
     {
-        ui.Box(EDGE, y, BODY - 16, 46, ui.theme.panelAlt, ui.theme.line);
-        ui.Cell(EDGE + 14, y + 23, 800, sent->name + " sent " + Count(sent->fields.size(), "change") + (sent->part ? ", part of theirs" : ""), ui.theme.text);
-        if (ui.Link(W - EDGE - 168, y + 23, "DISMISS", HF_ALIGN_RIGHT)) dismiss = sent;
-        if (ui.Button(W - EDGE - 152, y + 6, 130, "REVIEW", Style::Primary)) review = sent;
-        y += 52;
+        const float cy = DrawRow(y);
+        ui.Cell(EDGE, cy, 700, sent->name + " sent " + Count(sent->fields.size(), "change") + (sent->part ? ", part of theirs" : ""), ui.theme.text);
+        if (ui.Button(W - EDGE - 120, y + 4, 120, "REVIEW", Style::Primary, ROWS - 8)) review = sent;
+        if (ui.Button(W - EDGE - 230, y + 4, 100, "DISMISS", Style::Normal, ROWS - 8)) dismiss = sent;
+        y += ROWS;
     }
     if (dismiss) { Log("DISMISS pressed"); lobby.Dismiss(dismiss); }
     if (review) StartReview(review);
@@ -187,7 +232,9 @@ void Panel::DrawOffers(float& y)
 
 void Panel::DrawLobby()
 {
-    float y = HEAD + 20;
+    const size_t players = lobby.Peers().size(), offers = lobby.Offers().size();
+    DrawHeading("LOBBY", status.inLobby ? "Send your F8 changes to the others, and merge what they send you" : "You are playing alone: join or host a lobby to share changes");
+    float y = TABLE;
     const Phase phase = lobby.Current().phase;
     if (phase != Phase::None)
     {
@@ -198,16 +245,12 @@ void Panel::DrawLobby()
         y += 158;
     }
     if (view != View::Lobby) return; /* a press above opened another page */
-    const float top = y, h = H - FOOT - 8 - top;
-    const bool late = !Ready();
-    size_t players = lobby.Peers().size(), offers = lobby.Offers().size();
-    ui.Scrolls(scroll, 0, top, W, h, (float)offers * 52 + (offers ? 14 : 0) + (late ? 30 : 0) + 78 + 30 + (float)std::max<size_t>(players, 1) * 42);
+    const float top = y, h = BODY_END - 4 - top, head = STRIP + 4;
+    ui.Scrolls(scroll, 0, top, W, h, (offers ? head + (float)offers * ROWS + 14 : 0) + head + (float)std::max<size_t>(players, 1) * ROWS);
     ui.Clip(0, top, W, h);
     y -= scroll.at;
     if (offers) { DrawOffers(y); y += 14; }
-    if (late && view == View::Lobby) { DrawExport(y + 10); y += 30; }
-    if (view == View::Lobby) DrawActions(y);
-    if (view == View::Lobby) DrawPlayers(y + 78);
+    if (view == View::Lobby) DrawPlayers(y);
     ui.Unclip();
 }
 
@@ -216,8 +259,8 @@ void Panel::DrawNext()
 {
     bool force = importForce;
     if (force && lobby.Current().phase != Phase::Apply) { Go(View::Lobby); return; }
-    ui.Title(EDGE, HEAD + 34, "Last step, in the F8 editor", ui::TITLE, ui.theme.text);
-    float y = HEAD + 80;
+    DrawHeading("Last step, in the F8 editor", force ? "Your last export is still in PRESETS, if you want your own settings back later" : "Until you press APPLY nothing of yours has changed");
+    float y = TABLE + 24;
     int n = 1;
     auto step = [&](const std::string& text) { ui.Title(EDGE + 16, y, std::to_string(n++) + ".", 17, ui.theme.gold); ui.Text(EDGE + 48, y, text, 17, ui.theme.text); y += 40; };
     step("Close this panel (F7) and open the editor (F8)");
@@ -226,9 +269,7 @@ void Panel::DrawNext()
     step("Press IMPORT on \"" + import + "\"");
     step("Press APPLY: it takes effect and is saved");
     step("Come back here (F7) and press the button below");
-    ui.Text(EDGE + 16, y + 6, force ? "Your last export is still in PRESETS, if you want your own settings back later." :
-        "Until you press APPLY nothing of yours has changed.", SMALL, ui.theme.faint);
-    y += 36;
+    y += 6;
     if (ui.Button(EDGE + 16, y, 240, "I PRESSED APPLY", Style::Primary))
     {
         Log("I PRESSED APPLY pressed");
@@ -248,11 +289,11 @@ static std::string Ago(uint64_t ms)
 
 void Panel::DrawHistory()
 {
-    const float foot = H - FOOT - 50;
     const auto& events = lobby.History();
-    ui.Title(EDGE, HEAD + 28, "What happened, the newest first", 18, ui.theme.text);
-    float y = HEAD + 52, h = foot - y - 8;
-    if (events.empty()) ui.Text(EDGE + 16, y + 18, "Nothing yet", LABEL, ui.theme.dim);
+    DrawHeading("HISTORY", "What happened, the newest first");
+    DrawStrip(TABLE, {{EDGE, "WHEN"}, {EDGE + 110, "WHAT"}});
+    const float y = TABLE + STRIP + 2, h = BODY_END - y - 4;
+    if (events.empty()) ui.Text(EDGE, y + 20, "Nothing yet", SMALL, ui.theme.faint);
     ui.Scrolls(scroll, 0, y, W, h, (float)events.size() * ui::ROW);
     ui.Clip(0, y, W, h);
     float at = y - scroll.at;
@@ -260,25 +301,48 @@ void Panel::DrawHistory()
     {
         if (at > y - ui::ROW && at < y + h)
         {
-            ui.Text(EDGE + 90, at + ui::ROW / 2, Ago(now > e.at ? now - e.at : 0), SMALL, ui.theme.faint, HF_ALIGN_RIGHT);
-            ui.Cell(EDGE + 106, at + ui::ROW / 2, BODY - 130, e.text, ui.theme.text);
+            ui.Text(EDGE, at + ui::ROW / 2, Ago(now > e.at ? now - e.at : 0), SMALL, ui.theme.faint);
+            ui.Cell(EDGE + 110, at + ui::ROW / 2, BODY - 130, e.text, ui.theme.text);
         }
         at += ui::ROW;
     }
     ui.Unclip();
-    if (ui.Button(EDGE, foot, 108, "BACK")) Go(View::Lobby);
 }
 
-void Panel::DrawFooter(float dt)
+/* The page's buttons, where F8 has APPLY, and the keys. */
+void Panel::DrawFooter()
+{
+    ui.Box(0, H - FOOT, W, FOOT, ui.theme.header);
+    ui.Box(0, H - FOOT, W, 1, ui.theme.line);
+    const bool decides = view == View::Review && plan.Unresolved() > 0;
+    if (!decides) ui.Text(EDGE, H - FOOT / 2, search.focus ? "Type to filter   Backspace erase   Tab done" : "F7 close   Tab next tab", SMALL, ui.theme.faint);
+    switch (view)
+    {
+    case View::Lobby: case View::History: DrawActions(); break;
+    case View::Send: DrawChooseActions(); break;
+    case View::Review: DrawReviewActions(); break;
+    case View::Preview: DrawPreviewActions(); break;
+    case View::Next: break; /* its buttons are under the steps: here one would come up under a second press of MERGE */
+    }
+}
+
+/* The line over the footer: what the last press came to on the right, and on the left what a button does, if both fit. */
+void Panel::DrawStatus(float dt)
 {
     noteAge += dt;
     messageAge += dt;
     if (noteSeen != lobby.NoteCount()) { noteSeen = lobby.NoteCount(); noteAge = 0; }
-    const float y = H - FOOT / 2;
-    if (!message.empty() && messageAge < 9) ui.Text(EDGE, y, message, LABEL, messageGood ? ui.theme.ok : ui.theme.error);
-    else if (status.hostStats) ui.Text(EDGE, y, "The host has \"Everyone plays with my editor changes\" on, so joined players can't import. Turn it off to merge.", LABEL, ui.theme.error);
-    else if (!lobby.Note().empty() && noteAge < 12) ui.Text(EDGE, y, lobby.Note(), LABEL, ui.theme.gold);
-    else if (!status.inLobby) ui.Text(EDGE, y, "You are playing alone: join or host a lobby to share changes", LABEL, ui.theme.faint);
+    const float y = BODY_END + STATUS / 2, room = W - 2 * EDGE;
+    ui.Box(0, BODY_END, W, STATUS, ui.theme.header);
+    ui.Box(0, BODY_END, W, 1, ui.theme.line);
+    std::string left = hint;
+    uint32_t colour = ui.theme.faint;
+    if (forceArmed) { left = "All F8 changes of " + Names() + " are replaced with yours, but only if all of them agree."; colour = ui.theme.error; }
+    else if (left.empty() && status.hostStats) { left = "The host has \"Everyone plays with my editor changes\" on, so joined players can't import. Turn it off to merge."; colour = ui.theme.error; }
+    else if (left.empty() && !lobby.Note().empty() && noteAge < 12) { left = lobby.Note(); colour = ui.theme.gold; }
+    float said = !forceArmed && !message.empty() && messageAge < 9 ? ui.Width(message, SMALL) : 0;
+    if (said > 0) ui.Cell(std::max(EDGE, W - EDGE - said), y, room, message, messageGood ? ui.theme.ok : ui.theme.error, SMALL);
+    if (said == 0 || ui.Width(left, SMALL) + said + 24 < room) ui.Cell(EDGE, y, room, left, colour, SMALL);
 }
 
 void Panel::Draw(const Status& of, const HfDraw& d, const HfInput& in, float dt)
@@ -286,23 +350,23 @@ void Panel::Draw(const Status& of, const HfDraw& d, const HfInput& in, float dt)
     status = of;
     ui.Begin(d, in, link.Look(), W, H);
     mineAge += dt;
+    hint.clear();
     Refresh();
     if (view == View::Review && !offer) Go(View::Lobby);
     if (view == View::Preview && (lobby.Current().phase != Phase::Voting || lobby.Current().mine)) Go(View::Lobby);
     d.rect(0, 0, d.width, d.height, HF_RGBA(0, 0, 0, 130), ui::NONE, 0);
-    DrawFrame();
+    DrawHeader();
     switch (view)
     {
     case View::Lobby: DrawLobby(); break;
-    case View::Choose: DrawChoose(); break;
+    case View::Send: DrawChoose(); break;
     case View::Review: DrawReview(); break;
     case View::Preview: DrawPreview(); break;
     case View::Next: DrawNext(); break;
     case View::History: DrawHistory(); break;
     }
-    DrawFooter(dt);
-    if (view == View::Lobby && ui.Link(W - EDGE, H - FOOT / 2, "HISTORY", HF_ALIGN_RIGHT)) Go(View::History);
-    ui.Text(W - EDGE, HEAD / 2 + 1, "F7 or Esc closes this", TINY, ui.theme.faint, HF_ALIGN_RIGHT);
+    DrawFooter();
+    DrawStatus(dt);
     ui::Tone tone;
     if (ui.TakeSound(&tone)) link.Sound(tone);
 }

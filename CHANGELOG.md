@@ -2,6 +2,19 @@
 
 What changed in each version of Editor Sync, newest first. None is released yet.
 
+## 0.5.0
+
+The panel looks and works like the F8 editor. It plays together with 0.2 to 0.4.
+
+- An X at the top right closes it, as in F8.
+- Tabs: LOBBY, SEND, REVIEW and HISTORY. REVIEW shows only when something was sent to you, with how many. Tab opens the next one.
+- The main buttons are at the bottom right in F8's order: the gold one first, the red one last.
+- What a button does, and what the last press came to, is on one line above the buttons.
+- The SEND tab takes the place of CHOOSE WHAT TO SEND. Your ticks stay while you look at another tab.
+- What you decided in a review stays too. NEXT PLAYER goes to what another player sent.
+- ANSWER NEEDED shows on every tab while a player waits for your AGREE or REFUSE.
+- The window is smaller.
+
 ## 0.4.0
 
 A simpler panel. Everyone in a lobby should have 0.4.0; it still talks to 0.2 and 0.3.

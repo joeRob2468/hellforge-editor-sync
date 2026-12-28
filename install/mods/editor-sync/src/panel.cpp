@@ -30,7 +30,7 @@ void Panel::Go(View to)
 
 /* ---- this player's changes ---- */
 
-void Panel::ReadExport() { mine = files::ReadMine(); mineAge = 0; numbered = false; arranged = arranged && view != View::Choose; }
+void Panel::ReadExport() { mine = files::ReadMine(); mineAge = 0; numbered = false; arranged = arranged && view != View::Send; }
 
 /* This player's changes as the editor just gave them. */
 void Panel::SetMine(const std::string& text)
@@ -45,7 +45,7 @@ void Panel::SetMine(const std::string& text)
     mine = std::move(read);
     LogLeftOut(before);
     mineAge = 0;
-    if (view == View::Choose) arranged = false;
+    if (view == View::Send) arranged = false;
 }
 
 void Panel::LogLeftOut(const std::vector<std::string>& before) const
@@ -245,14 +245,23 @@ void Panel::Agree()
 
 /* ---- sending ---- */
 
+bool Panel::Ticked(const std::string& key, const preset::Field& field) const
+{
+    auto own = ticks.find(key);
+    return own != ticks.end() ? own->second : !lobby.Sent(key, field.value);
+}
+
 void Panel::Send(bool force, bool chosen)
 {
     Log(force ? "REQUEST FORCE-APPLY pressed twice" : chosen ? "SEND CHOSEN pressed" : "SEND pressed");
-    auto send = [this, force, chosen] {
+    std::set<std::string> picked; /* as shown now: what is changed during the read was not seen */
+    for (auto& f : mine.fields) if (Ticked(f.first, f.second)) picked.insert(f.first);
+    auto send = [this, force, chosen, picked] {
         preset::Fields fields;
         for (auto& f : mine.fields) if (!chosen || picked.count(f.first)) fields.insert(f);
         std::string why = force ? lobby.AskForce(fields) : lobby.SendChanges(fields, fields.size() != mine.fields.size());
         if (!why.empty()) { Say(why); return; }
+        if (!force) ticks.clear();
         Go(View::Lobby);
     };
     if (mine.live) WithChanges(send); else send();
@@ -263,8 +272,8 @@ void Panel::Send(bool force, bool chosen)
 void Panel::StartReview(const lobby::OfferPtr& which)
 {
     Go(View::Review);
+    if (offer != which) plan = merge::Plan(); /* the same one again keeps what was decided */
     offer = which;
-    plan = merge::Plan();
     show = Show::Conflicts;
     Compare();
     mineAge = 1e9f; /* read again at once, which compares again */
@@ -394,6 +403,13 @@ void Panel::AutoSend()
 }
 
 /* ---- from the outside ---- */
+
+bool Panel::TakeClose()
+{
+    bool asked = closeAsked;
+    closeAsked = false;
+    return asked;
+}
 
 bool Panel::TakeOpen()
 {

@@ -111,8 +111,13 @@ static void Message(HfMod* mod, const HfEventInfo* event, void* user)
 static int DrawPanel(void* user, const HfDraw* d, const HfInput* in, float dt)
 {
     if (in->closing) return 0;
-    Hold hold;
-    g_ui.Draw(g_status, *d, *in, dt);
+    bool close;
+    {
+        Hold hold;
+        g_ui.Draw(g_status, *d, *in, dt);
+        close = g_ui.TakeClose();
+    }
+    if (close) g_hf->screen_show(g_mod, g_panel, 0);
     return 1;
 }
 

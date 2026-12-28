@@ -25,16 +25,30 @@ Everyone in the lobby needs the mod. The `app` folder is the F8 editor with an A
 With the download's editor, requests also show at the top of the open F8 window. AGREE and REFUSE answer a vote there.
 REVIEW closes F8 and opens the merge; what you staged stays staged. With HellForge's own editor, close F8 and press F7.
 
+## The window
+
+It works like F8's: tabs at the top, the main buttons at the bottom right, and an X at the top right.
+
+| Tab | What is there |
+|---|---|
+| LOBBY | what was sent to you, and the players with Editor Sync |
+| SEND | your changes, to tick the ones to send |
+| REVIEW | what someone sent, against yours. The tab shows only when there is something, with how many. |
+| HISTORY | what happened |
+
+Point at a button and the line above the buttons says what it does. Tab opens the next tab. F7, Esc and the X close it.
+ANSWER NEEDED beside the X means a player asks everyone to use their settings: press it to answer.
+
 ## Send your changes
 
 1. In F8, press APPLY. Changes you only staged are not sent.
-2. In F7, press SEND ALL. To send only some, press CHOOSE WHAT TO SEND and tick them.
+2. In F7, press SEND ALL. To send only some, open the SEND tab, tick them and press SEND CHOSEN.
 
 If a piece gets lost on the way, it is sent again by itself.
 
 ## Merge what someone sent
 
-1. In F7, press REVIEW beside their name.
+1. In F7, press REVIEW beside their name, or open the REVIEW tab. NEXT PLAYER goes on to what another one sent.
 2. Decide each conflict: MINE or THEIRS. The buttons on an item's line decide all of its fields.
 3. Press MERGE. With the download's editor, your changes before it are kept as `Backup` presets in F8 > PRESETS.
 
@@ -84,7 +98,7 @@ One refusal, a player joining or leaving, or 3 minutes without an answer stops i
 - A player is missing from the list, or "has another version": everyone needs the same version of Editor Sync.
 - F8 does not open: Windows may have blocked the editor, which is not signed. Put back the copy you kept.
 - The panel shows IMPORT steps although you installed `app`: a HellForge update put its own editor back.
-- HISTORY in F7 lists what happened in this session.
+- The HISTORY tab in F7 lists what happened.
 - Anything else: press **Open session logs** on the launcher's CONSOLE page. Look in `mod-hd2sync.editor-sync.log` and
   `modloader.log`, from both players if you can: a send has the same number and hash in both.
 - The first log names players by their Steam ID, not their name. An ID still leads to a Steam profile, so mind where you

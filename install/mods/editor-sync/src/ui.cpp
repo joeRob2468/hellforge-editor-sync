@@ -95,6 +95,32 @@ bool Ui::Check(float x, float y, bool on, bool some)
     return Clicked(x - 6, y - 6, 28, 28);
 }
 
+bool Ui::Tab(float& x, float h, const std::string& label, bool selected)
+{
+    const float w = Width(label, LABEL, HF_FACE_TITLE) + 22, left = x;
+    if (selected) { Box(left, h - 3, w, 3, theme.gold); Box(left, 8, w, h - 11, Wash(theme.gold, 26)); }
+    else if (Over(left, 6, w, h - 6)) Box(left, 8, w, h - 11, theme.hover);
+    Title(left + 11, h / 2 + 1, label, LABEL, selected ? theme.gold : theme.dim);
+    x += w + 2;
+    return Clicked(left, 6, w, h - 6);
+}
+
+bool Ui::Chip(float x, float y, const std::string& label)
+{
+    const float w = Width(label, TINY, HF_FACE_TITLE) + 14, left = x - w;
+    Box(left, y - 10, w, 20, Wash(theme.gold, 26), Over(left - 4, y - 14, w + 8, 28) ? theme.gold : NONE);
+    Title(left + 7, y, label, TINY, theme.gold);
+    return Clicked(left - 4, y - 14, w + 8, 28);
+}
+
+bool Ui::Close(float x, float y)
+{
+    bool over = Over(x, y, 36, 34);
+    Box(x, y, 36, 34, over ? Wash(theme.error, 48) : theme.panel, over ? theme.error : theme.line);
+    Text(x + 18, y + 17, "\xC3\x97", 24, over ? theme.error : theme.dim, HF_ALIGN_CENTRE);
+    return Clicked(x, y, 36, 34, Tone::Back);
+}
+
 bool Ui::Link(float x, float y, const std::string& label, uint32_t align)
 {
     float w = Width(label, TINY, HF_FACE_TITLE), left = align == HF_ALIGN_RIGHT ? x - w : x;

@@ -279,16 +279,19 @@ static void TestChoose()
     Player &a = w[0], &b = w[1];
     a.desk.Set("damage", "1"); a.desk.Set("recoil", "2"); a.desk.Set("ammo", "3");
     w.Look(0);
-    w.Click(0, "CHOOSE WHAT TO SEND");
+    w.Click(0, "SEND");
     Check(Saw("SEND 3 CHOSEN") && Saw("3 of 3") && !Saw("Search"), "it opens with everything not sent yet, a short list without a search");
-    w.Click(0, "NONE OF THEM");
-    Check(Saw("SEND 0 CHOSEN"), "none");
+    w.Click(0, "TICK NONE");
+    Check(Saw("SEND 0 CHOSEN") && Saw("TICK ALL"), "none");
     const Drawn* row = World::Find("recoil");
     HfInput in = w.Input();
     in.x = row ? row->x - 30 : -1; in.y = row ? row->y : -1; in.pressed = in.down = HF_MOUSE_LEFT;
     w.Frame(0, in);
     w.Look(0);
     Check(Saw("SEND 1 CHOSEN"), "one is ticked");
+    w.Click(0, "HISTORY");
+    w.Click(0, "SEND");
+    Check(Saw("SEND 1 CHOSEN"), "and stays so over a look at another tab");
     w.Click(0, "SEND 1 CHOSEN");
     w.Run(2);
     w.Look(1);
@@ -296,6 +299,8 @@ static void TestChoose()
     Check(Saw("sent 1 change, part of theirs"), "and shows as a part");
     w.Look(0);
     Check(Saw("SEND ALL 3 CHANGES"), "the rest is still to send");
+    w.Click(0, "SEND");
+    Check(Saw("SEND 2 CHOSEN"), "and is what is ticked next");
 }
 
 static void TestForce()
@@ -521,16 +526,16 @@ static void TestTyping()
     World w(2);
     for (int i = 0; i < 20; i++) w[0].desk.Set(("Field" + std::to_string(i)).c_str(), "1");
     w[0].desk.Set("\xC3\x89lan", "1");
-    w.Click(0, "CHOOSE WHAT TO SEND");
+    w.Click(0, "SEND");
     w.Click(0, "Search");
     w.Type(0, "FIELD7");
-    Check(Saw("field7") && Saw("Field7") && !Saw("Field8"), "a long list has a search, in plain letters without a layout");
+    Check(Saw("field7") && Saw("Field7") && !Saw("Field10"), "a long list has a search, in plain letters without a layout");
     w.Type(0, "\b\b\b\b\b\b");
     w[0].panel.TypeWith([](uint32_t key) { return key == 'A' ? std::string("\xC3\x89") : key == 'B' ? std::string("L") : key == 'C' ? std::string("\x03") : std::string(); });
     w.Type(0, "ACB");
-    Check(Saw("\xC3\x89L") && Saw("\xC3\x89lan") && !Saw("Field8"), "with one: accents and capitals, no control characters");
+    Check(Saw("\xC3\x89L") && Saw("\xC3\x89lan") && !Saw("Field10"), "with one: accents and capitals, no control characters");
     w.Type(0, "\b\b");
-    Check(Saw("Field8"), "Backspace takes whole characters");
+    Check(Saw("Field10"), "Backspace takes whole characters");
 }
 
 static void TestByHand()
@@ -595,6 +600,49 @@ static void TestLists()
     Check(b.desk.saved.size() == 400, "all of it is merged, the hidden rows too");
 }
 
+/* The window works as F8's: its tabs, Tab, and the X. */
+static void TestWindow()
+{
+    World w(3);
+    Player &a = w[0], &b = w[1], &c = w[2];
+    a.desk.Set("1", "90"); a.desk.Set("2", "5");
+    c.desk.Set("1", "40");
+    b.desk.Set("1", "75"); b.desk.Set("2", "7");
+    auto tab = [&w] { HfInput in = w.Input(); in.keys[0] = 0x09; in.key_count = 1; w.Frame(1, in); w.Look(1); };
+    w.Look(1);
+    Check(Saw("LOBBY") && Saw("HISTORY") && !Saw("REVIEW"), "no REVIEW tab while nothing was sent");
+    tab();
+    Check(Saw("Tick what the others should get"), "Tab opens the next tab");
+    tab(); tab();
+    Check(Saw("PLAYERS WITH EDITOR SYNC"), "and after the last one the first");
+    a.lobby.SendChanges(a.desk.saved);
+    c.lobby.SendChanges(c.desk.saved);
+    w.Run(3);
+    w.Look(1);
+    Check(Saw("REVIEW  2"), "the tab counts what was sent");
+    w.Click(1, "REVIEW  2");
+    Check(Saw("Kay-Steam's changes") && Saw("Decide 2 conflicts first"), "and opens the first");
+    w.Click(1, "THEIRS", 1);
+    Check(Saw("No conflicts") || !Saw("Decide 2 conflicts first"), "decided");
+    w.Click(1, "HISTORY");
+    w.Click(1, "REVIEW  2");
+    Check(Saw("Kay-Steam's changes") && !Saw("Decide 2 conflicts first"), "a look at another tab keeps what was decided");
+    w.Click(1, "NEXT PLAYER");
+    Check(Saw("Zed-Steam's changes"), "the other player's are a press away");
+    w.Click(1, "HISTORY");
+    a.lobby.AskForce(a.desk.saved);
+    w.Run(2);
+    w.Look(1);
+    Check(Saw("ANSWER NEEDED"), "a vote shows on every tab");
+    w.Click(1, "ANSWER NEEDED");
+    Check(Saw("wants everyone to use their settings") && !Saw("ANSWER NEEDED"), "and leads to it");
+    Check(!b.panel.TakeClose(), "still open");
+    b.desk.tones.clear();
+    w.Click(1, "\xC3\x97");
+    Check(b.panel.TakeClose() && !b.panel.TakeClose(), "the X closes it, once");
+    Check(b.desk.tones.size() == 1 && b.desk.tones[0] == editor_link::Tone::Back, "with the editor's sound for it");
+}
+
 static void TestScreen()
 {
     World w(2);
@@ -602,7 +650,7 @@ static void TestScreen()
     {
         w.draw.width = width;
         w.Click(0, "HISTORY");
-        w.Click(0, "BACK");
+        w.Click(0, "LOBBY");
         Check(Saw("PLAYERS WITH EDITOR SYNC"), "the pages open on a 4:3 and an ultrawide screen");
     }
     w.Click(0, "HISTORY");
@@ -636,6 +684,7 @@ int main()
     TestSyncRests();
     TestByHand();
     TestLists();
+    TestWindow();
     TestScreen();
     printf("%d bad\n", g_failed);
     return g_failed;

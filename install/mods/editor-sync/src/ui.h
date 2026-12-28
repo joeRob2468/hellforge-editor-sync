@@ -10,8 +10,9 @@ namespace ui
 using editor_link::Theme;
 using editor_link::Tone;
 
-constexpr float TITLE = 22, LABEL = 15, SMALL = 13, TINY = 12, ROW = 30, BUTTON = 34;
+constexpr float TITLE = 22, HEADING = 20, LABEL = 15, SMALL = 13, TINY = 12, ROW = 30, BUTTON = 34;
 constexpr uint32_t NONE = 0;
+constexpr uint32_t BRAND = 0xFF2B39E5; /* the red in the editor's title */
 
 enum class Style { Normal, Primary, Danger, Disabled };
 
@@ -48,10 +49,17 @@ public:
     bool Pick(float x, float y, float w, const std::string& label, bool chosen, float h = 22);
     /* A press that is not a page's main one: words, underlined under the mouse. x is its right end with HF_ALIGN_RIGHT. */
     bool Link(float x, float y, const std::string& label, uint32_t align = HF_ALIGN_LEFT);
+    /* One of a header's tabs, h high; it adds its width to x. */
+    bool Tab(float& x, float h, const std::string& label, bool selected);
+    /* A header's mark that can be pressed, x its right end. */
+    bool Chip(float x, float y, const std::string& label);
+    /* The window's X. */
+    bool Close(float x, float y);
     bool Check(float x, float y, bool on, bool some = false);
     void Type(Entry& entry, float x, float y, float w, const char* hint, size_t most);
     void Clip(float x, float y, float w, float h);
     void Unclip();
+    bool KeyPressed(uint32_t key) const;
     /* The wheel, the keys and the bar of a list `total` units long shown in h. */
     void Scrolls(Scroll& scroll, float x, float y, float w, float h, float total);
 
@@ -62,7 +70,5 @@ private:
     float cx = 0, cy = 0, cw = 0, ch = 0;
     bool sounded = false;
     Tone sound = Tone::Click;
-
-    bool KeyPressed(uint32_t key) const;
 };
 } // namespace ui

@@ -17,6 +17,10 @@
 
 namespace panel
 {
+/* The F8 editor's header, status line, footer and buttons, in a smaller window. */
+constexpr float W = 1100, H = 660, HEAD = 58, STATUS = 40, FOOT = 56, EDGE = 20;
+constexpr float BODY_END = H - FOOT - STATUS, TABLE = HEAD + 66, STRIP = 22, ACTIONS = H - FOOT + (FOOT - ui::BUTTON) / 2;
+
 struct Status { bool inLobby = false; bool hostStats = false; /* the lobby plays with its host's stats: F8 is read-only when joined */ };
 
 class Panel
@@ -33,12 +37,15 @@ public:
     void Tick(const Status& status, uint64_t now);
     /* Once, when REVIEW was pressed in F8: the panel is to open. */
     bool TakeOpen();
+    /* Once, when the X was pressed: the panel is to close. */
+    bool TakeClose();
     bool WantsNotice() const;
     void DrawNotice(const HfDraw& d);
 
 private:
     using Line = lobby::Line;
-    enum class View { Lobby, Choose, Review, Preview, Next, History };
+    /* The tabs; Preview and Next are pages of LOBBY. */
+    enum class View { Lobby, Send, Review, History, Preview, Next };
     enum class Show { All, Conflicts };
     /* What the player is told or asked outside the panel, the most pressing first. */
     enum class About { Nothing, Vote, Steps, Flash, Offer };
@@ -71,7 +78,7 @@ private:
 
     /* sending */
     bool forceArmed = false;
-    std::set<std::string> picked;
+    std::map<std::string, bool> ticks; /* what the player ticked or unticked themselves; else what is not sent yet is ticked */
     uint32_t autoNumber = 0;
     uint64_t autoAt = 0, autoLook = 0;
     std::string autoWhy; /* why the last one did not go out, as logged */
@@ -95,10 +102,11 @@ private:
     Show show = Show::All;
     ui::Entry search;
     ui::Scroll scroll;
+    std::string hint; /* what the button under the mouse does, this frame */
 
     /* F8 */
     std::set<lobby::OfferPtr> later; /* offers put off in F8: they wait in the panel's list */
-    bool open = false, openAsked = false, inEditor = false;
+    bool open = false, openAsked = false, closeAsked = false, inEditor = false;
     Request shown;
     uint32_t shownId = 0;
     std::string loss; /* what a yes to the vote shown costs this player; "" not known yet */
@@ -127,6 +135,7 @@ private:
     void ForceByHand();
     void ForceLinked();
     void Send(bool force, bool chosen);
+    bool Ticked(const std::string& key, const preset::Field& field) const;
     void FinishMerge();
     bool StillStands(const std::string& before);
     void LogMerge(const lobby::Offer& from, const merge::Plan& of) const;
@@ -144,9 +153,13 @@ private:
     bool CanSend() const;
 
     /* panel_views.cpp */
-    void DrawFrame();
-    void DrawExport(float y);
-    void DrawActions(float y);
+    void OpenTab(View to);
+    void DrawHeader();
+    void DrawHeading(const std::string& title, const std::string& about, float w = W - 2 * EDGE);
+    void DrawStrip(float y, const std::vector<std::pair<float, const char*>>& columns);
+    float DrawRow(float y);
+    void DrawActions();
+    bool DrawArmed(float x);
     void DrawForceAsked(float y);
     void DrawForceMine(float y);
     void DrawForceApply(float y);
@@ -156,25 +169,28 @@ private:
     void DrawLobby();
     void DrawNext();
     void DrawHistory();
-    void DrawFooter(float dt);
+    void DrawFooter();
+    void DrawStatus(float dt);
     std::string Names() const;
 
     /* panel_lists.cpp */
     void Arrange(const std::vector<Named>& rows);
     bool Matches(const std::string& label) const;
-    void DrawSearch(float y, size_t rows);
+    void DrawSearch(float x, size_t rows);
     void DrawRest(float x, float y);
     void DrawItems(float y, float h, const std::function<void(const Item&, float)>& heading, const std::function<void(int, float)>& row);
     void ArrangePlan(const merge::Plan& of);
     void DrawPlanRow(merge::Row& r, float y, bool choose);
     void DrawPlanHeading(const Item& item, float y, bool choose);
     void DrawReview();
-    void DrawConflictButtons(bool any, float y);
-    void DrawMergeButton(bool ready, float y);
+    void DrawReviewActions();
+    void DrawMergeButton(bool ready, float x, float w);
     void DrawPreview();
+    void DrawPreviewActions();
     void ComparePreview();
-    void OpenChoose();
     void DrawChoose();
+    void DrawChooseActions();
+    size_t Chosen() const;
     void DrawChooseRow(const std::string& key, const preset::Field& field, float y);
     void DrawChooseHeading(const Item& item, const std::vector<const std::string*>& keys, float y);
 
@@ -190,5 +206,4 @@ private:
 /* "1 change", "2 changes" */
 std::string Count(size_t n, const char* what);
 
-constexpr float W = 1260, H = 930, HEAD = 58, FOOT = 56, EDGE = 20; /* the F8 editor's panel, header and footer */
 } // namespace panel

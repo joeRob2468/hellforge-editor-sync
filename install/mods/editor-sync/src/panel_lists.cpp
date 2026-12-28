@@ -12,7 +12,7 @@ using ui::Style;
 using ui::TINY;
 
 /* The lists' columns. */
-constexpr float C_MARK = EDGE + 12, C_LABEL = EDGE + 130, C_MINE = 590, C_THEIRS = 790, C_PICK = W - 230, PICK = 94, VALUE_W = 190;
+constexpr float C_MARK = EDGE + 12, C_LABEL = EDGE + 130, C_MINE = 510, C_THEIRS = 690, C_PICK = W - 230, PICK = 94, VALUE_W = 170;
 
 static std::string Lower(std::string s)
 {
@@ -57,12 +57,12 @@ void Panel::Arrange(const std::vector<Named>& rows)
     arranged = true;
 }
 
-/* Only over a list too long to take in at once. */
-void Panel::DrawSearch(float y, size_t rows)
+/* Only over a list too long to take in at once. x is its right end. */
+void Panel::DrawSearch(float x, size_t rows)
 {
     if (rows <= 15 && search.text.empty()) return;
     std::string before = search.text;
-    ui.Type(search, W - EDGE - 320, y, 320, "Search", 40);
+    ui.Type(search, x - 240, HEAD + 16, 240, "Search", 40);
     if (search.text == before) return;
     scroll = ui::Scroll();
     arranged = false;
@@ -138,27 +138,31 @@ void Panel::DrawPlanHeading(const Item& item, float y, bool choose)
         if (merge::Row& r = plan.rows[(size_t)i]; r.state != State::Removed || to == Choice::Mine || link.CanReset()) r.choice = to;
 }
 
-void Panel::DrawConflictButtons(bool any, float y)
-{
-    if (!any) return;
-    Choice all = Choice::None;
-    if (ui.Button(EDGE + 120, y, 130, "ALL MINE")) all = Choice::Mine;
-    if (ui.Button(EDGE + 262, y, 130, "ALL THEIRS")) all = Choice::Theirs;
-    if (all == Choice::None) return;
-    for (auto& r : plan.rows) if (r.state == State::Conflict) r.choice = all;
-}
-
 /* MERGE, once every conflict is decided and this player's own changes are known. */
-void Panel::DrawMergeButton(bool ready, float y)
+void Panel::DrawMergeButton(bool ready, float x, float w)
 {
-    const float w = 240, x = W - EDGE - w;
-    int left = plan.Unresolved();
-    if (left > 0) ui.Text(x - 16, y + ui::BUTTON / 2, "Decide " + Count((size_t)left, "conflict") + " first", LABEL, ui.theme.error, HF_ALIGN_RIGHT);
-    if (left > 0 || working) { ui.Button(x, y, w, working ? "MERGING..." : "MERGE", Style::Disabled); return; }
-    if (ready || staleOk) { if (ui.Button(x, y, w, "MERGE", Style::Primary)) PressMerge(); return; }
-    if (!ui.Button(x, y, w, "MERGE WITHOUT EXPORT", Style::Danger)) return;
+    if (working || plan.Unresolved() > 0) { ui.Button(x, ACTIONS, w, working ? "MERGING..." : "MERGE", Style::Disabled); return; }
+    if (ready || staleOk) { if (ui.Button(x, ACTIONS, w, "MERGE", Style::Primary)) PressMerge(); return; }
+    if (!ui.Button(x, ACTIONS, w, "MERGE WITHOUT EXPORT", Style::Danger)) return;
     staleOk = true;
     Say("Changes you made since your last export are not shown here and could be overwritten. EXPORT first, or press MERGE.");
+}
+
+void Panel::DrawReviewActions()
+{
+    const float all = 120, w = 210;
+    const bool several = plan.Count(State::Conflict) > 1;
+    float x = W - EDGE;
+    Choice to = Choice::None;
+    if (several)
+    {
+        if (ui.Button(x - all, ACTIONS, all, "ALL THEIRS")) to = Choice::Theirs;
+        if (ui.Button(x - 2 * all - 10, ACTIONS, all, "ALL MINE")) to = Choice::Mine;
+        x -= 2 * all + 20;
+    }
+    if (to != Choice::None) for (auto& r : plan.rows) if (r.state == State::Conflict) r.choice = to;
+    if (int left = plan.Unresolved()) ui.Text(EDGE, H - FOOT / 2, "Decide " + Count((size_t)left, "conflict") + " first", LABEL, ui.theme.error);
+    DrawMergeButton(Ready(), x - w, w);
 }
 
 /* What needs no decision, in one line, and its rows on demand. */
@@ -180,28 +184,24 @@ void Panel::DrawRest(float x, float y)
 void Panel::DrawReview()
 {
     int conflicts = plan.Count(State::Conflict);
-    float x = EDGE + ui.Title(EDGE, HEAD + 32, offer->name + "'s changes", 18, ui.theme.text) + 18;
-    DrawRest(x, HEAD + 33);
-    DrawSearch(HEAD + 15, show == Show::All ? plan.rows.size() : (size_t)conflicts);
-    if (!Ready()) DrawExport(HEAD + 62);
-    if (!arranged) ArrangePlan(plan);
-
-    const float top = HEAD + (Ready() ? 60 : 80), foot = H - FOOT - 50;
-    if (!items.empty())
+    DrawHeading(offer->name + "'s changes", conflicts ? "Pick MINE or THEIRS for each conflict, then MERGE" : "Nothing here conflicts with yours", W - 2 * EDGE - 260);
+    float x = EDGE + ui.Width(offer->name + "'s changes", ui::HEADING, HF_FACE_TITLE) + 18;
+    if (lobby.Offers().size() > 1 && ui.Link(x, HEAD + 25, "NEXT PLAYER"))
     {
-        ui.Box(0, top, W, 22, ui.theme.header);
-        ui.Title(show == Show::All ? C_LABEL : C_MARK, top + 11, "SETTING", TINY, ui.theme.faint);
-        ui.Title(C_MINE, top + 11, "YOURS", TINY, ui.theme.faint);
-        ui.Title(C_THEIRS, top + 11, "THEIRS", TINY, ui.theme.faint);
+        auto next = lobby.Offers().upper_bound(offer->from);
+        StartReview(next == lobby.Offers().end() ? lobby.Offers().begin()->second : next->second);
+        return;
     }
-    DrawItems(top + 24, foot - top - 32, [this](const Item& item, float y) { DrawPlanHeading(item, y, true); },
+    if (lobby.Offers().size() > 1) x += ui.Width("NEXT PLAYER", TINY, HF_FACE_TITLE) + 24;
+    DrawRest(x, HEAD + 25);
+    DrawSearch(W - EDGE, show == Show::All ? plan.rows.size() : (size_t)conflicts);
+    if (!arranged) ArrangePlan(plan);
+    DrawStrip(TABLE, items.empty() ? std::vector<std::pair<float, const char*>>() :
+        std::vector<std::pair<float, const char*>>{{show == Show::All ? C_LABEL : C_MARK, "SETTING"}, {C_MINE, "YOURS"}, {C_THEIRS, "THEIRS"}});
+    DrawItems(TABLE + STRIP + 2, BODY_END - TABLE - STRIP - 6, [this](const Item& item, float y) { DrawPlanHeading(item, y, true); },
         [this](int row, float y) { DrawPlanRow(plan.rows[(size_t)row], y, true); });
     const char* none = plan.rows.empty() ? "You already have all of these changes" : !search.text.empty() ? "Nothing here fits the search" : "No conflicts: press MERGE";
-    if (items.empty()) ui.Text(W / 2, top + 120, none, LABEL, ui.theme.dim, HF_ALIGN_CENTRE);
-
-    if (ui.Button(EDGE, foot, 108, "BACK")) { Go(View::Lobby); return; }
-    DrawConflictButtons(conflicts > 1, foot);
-    DrawMergeButton(Ready(), foot);
+    if (items.empty()) ui.Text(EDGE, TABLE + 44, none, SMALL, ui.theme.faint);
 }
 
 /* All of theirs in place of all of mine. */
@@ -219,41 +219,31 @@ void Panel::ComparePreview()
 
 void Panel::DrawPreview()
 {
-    const lobby::Force& f = lobby.Current();
-    ui.Title(EDGE, HEAD + 30, "What " + f.offer->name + "'s settings would change for you", 18, ui.theme.text);
     std::string gap = Gap();
-    if (!gap.empty()) ui.Cell(EDGE, HEAD + 54, W - 2 * EDGE - 340, gap, ui.theme.error, SMALL);
-    else ui.Text(EDGE, HEAD + 54, "Nothing has changed yet", SMALL, ui.theme.faint);
-    DrawSearch(HEAD + 24, preview.rows.size());
+    DrawHeading("What " + lobby.Current().offer->name + "'s settings would change for you", gap.empty() ? "Nothing has changed yet" : gap, W - 2 * EDGE - 260);
+    DrawSearch(W - EDGE, preview.rows.size());
     if (!arranged) ArrangePlan(preview);
-    const float top = HEAD + 76, foot = H - FOOT - 50;
-    ui.Box(0, top, W, 22, ui.theme.header);
-    ui.Title(C_LABEL, top + 11, "SETTING", TINY, ui.theme.faint);
-    ui.Title(C_MINE, top + 11, "YOURS NOW", TINY, ui.theme.faint);
-    ui.Title(C_THEIRS, top + 11, "WOULD BE", TINY, ui.theme.faint);
-    DrawItems(top + 24, foot - top - 32, [this](const Item& item, float y) { DrawPlanHeading(item, y, false); },
+    DrawStrip(TABLE, {{C_LABEL, "SETTING"}, {C_MINE, "YOURS NOW"}, {C_THEIRS, "WOULD BE"}});
+    DrawItems(TABLE + STRIP + 2, BODY_END - TABLE - STRIP - 6, [this](const Item& item, float y) { DrawPlanHeading(item, y, false); },
         [this](int row, float y) { DrawPlanRow(preview.rows[(size_t)row], y, false); });
-    if (ui.Button(EDGE, foot, 108, "BACK")) { Go(View::Lobby); return; }
-    if (f.own == lobby::Vote::Yes) { ui.Text(W - EDGE, foot + 17, "You agreed. Waiting for the others.", LABEL, ui.theme.ok, HF_ALIGN_RIGHT); return; }
-    if (ui.Button(W - EDGE - 352, foot, 140, "REFUSE", Style::Danger)) { Log("REFUSE pressed"); lobby.Answer(false); return; }
-    if (AgreeButton(W - EDGE - 200, foot)) Agree();
+}
+
+void Panel::DrawPreviewActions()
+{
+    const bool agreed = lobby.Current().own == lobby::Vote::Yes;
+    if (ui.Button(W - EDGE - 110, ACTIONS, 110, "BACK")) { Go(View::Lobby); return; }
+    if (agreed) { ui.Text(W - EDGE - 130, H - FOOT / 2, "You agreed. Waiting for the others.", LABEL, ui.theme.ok, HF_ALIGN_RIGHT); return; }
+    if (ui.Button(W - EDGE - 240, ACTIONS, 120, "REFUSE", Style::Danger)) { Log("REFUSE pressed"); lobby.Answer(false); return; }
+    if (AgreeButton(W - EDGE - 450, ACTIONS)) Agree();
 }
 
 /* ---- choosing what to send ---- */
 
-/* Opens with what was not sent yet. */
-void Panel::OpenChoose()
-{
-    Go(View::Choose);
-    picked.clear();
-    for (auto& f : mine.fields) if (!lobby.Sent(f.first, f.second.value)) picked.insert(f.first);
-}
-
 void Panel::DrawChooseRow(const std::string& key, const preset::Field& field, float y)
 {
-    bool on = picked.count(key) != 0, sent = lobby.Sent(key, field.value);
+    bool on = Ticked(key, field), sent = lobby.Sent(key, field.value);
     float cy = y + ROW / 2;
-    if (ui.Check(EDGE + 14, y + 7, on)) { if (on) picked.erase(key); else picked.insert(key); }
+    if (ui.Check(EDGE + 14, y + 7, on)) ticks[key] = !on;
     ui.Cell(EDGE + 46, cy, C_MINE - EDGE - 60, field.label.empty() ? key : merge::RestOf(field.label), on ? ui.theme.text : ui.theme.dim);
     ui.Cell(C_MINE, cy, VALUE_W * 2, preset::Shown(field.value), on ? ui.theme.text : ui.theme.faint);
     ui.Text(W - EDGE - 20, cy, sent ? "" : "not sent yet", SMALL, ui.theme.pending, HF_ALIGN_RIGHT);
@@ -262,40 +252,49 @@ void Panel::DrawChooseRow(const std::string& key, const preset::Field& field, fl
 void Panel::DrawChooseHeading(const Item& item, const std::vector<const std::string*>& keys, float y)
 {
     size_t on = 0;
-    for (int i : item.all) on += picked.count(*keys[(size_t)i]);
+    for (int i : item.all) on += Ticked(*keys[(size_t)i], mine.fields.at(*keys[(size_t)i]));
     ui.Text(C_MINE, y + ROW / 2, std::to_string(on) + " of " + std::to_string(item.all.size()), SMALL, ui.theme.faint);
     bool all = on == item.all.size();
     if (!ui.Pick(C_PICK + PICK + 6, y + 4, PICK, all ? "NONE" : "ALL", all)) return;
-    for (int i : item.all) { if (all) picked.erase(*keys[(size_t)i]); else picked.insert(*keys[(size_t)i]); }
+    for (int i : item.all) ticks[*keys[(size_t)i]] = !all;
+}
+
+size_t Panel::Chosen() const
+{
+    size_t n = 0;
+    for (auto& f : mine.fields) n += Ticked(f.first, f.second);
+    return n;
 }
 
 void Panel::DrawChoose()
 {
     std::vector<const std::string*> keys;
     std::vector<const preset::Field*> fields;
-    size_t chosen = 0;
-    for (auto& f : mine.fields) { keys.push_back(&f.first); fields.push_back(&f.second); chosen += picked.count(f.first); }
+    for (auto& f : mine.fields) { keys.push_back(&f.first); fields.push_back(&f.second); }
 
-    float x = EDGE + ui.Title(EDGE, HEAD + 32, "Choose what to send", 18, ui.theme.text) + 18;
-    bool all = chosen == keys.size();
-    if (!keys.empty() && ui.Link(x, HEAD + 33, all ? "NONE OF THEM" : "ALL OF THEM"))
+    const float tick = 120;
+    DrawHeading("SEND", "Tick what the others should get. They look at it and take what they want.", W - 2 * EDGE - tick - 260);
+    if (!keys.empty())
     {
-        picked.clear();
-        if (!all) for (auto* key : keys) picked.insert(*key);
+        const bool all = Chosen() == keys.size();
+        if (ui.Button(W - EDGE - tick, HEAD + 16, tick, all ? "TICK NONE" : "TICK ALL")) for (auto* key : keys) ticks[*key] = !all;
     }
-    DrawSearch(HEAD + 15, keys.size());
-    if (!Ready()) DrawExport(HEAD + 62);
+    DrawSearch(W - EDGE - tick - 10, keys.size());
     if (!arranged)
     {
         std::vector<Named> rows;
         for (size_t i = 0; i < keys.size(); i++) rows.push_back({fields[i]->label.empty() ? *keys[i] : fields[i]->label, false, true});
         Arrange(rows);
     }
+    DrawStrip(TABLE, {{EDGE + 46, "SETTING"}, {C_MINE, "YOURS"}});
+    DrawItems(TABLE + STRIP + 2, BODY_END - TABLE - STRIP - 6, [&](const Item& item, float y) { DrawChooseHeading(item, keys, y); },
+        [&](int row, float y) { DrawChooseRow(*keys[(size_t)row], *fields[(size_t)row], y); });
+    if (items.empty()) ui.Text(EDGE, TABLE + 44, keys.empty() ? "Nothing is changed in F8. Edit a field there, then press APPLY." : "Nothing here fits the search", SMALL, ui.theme.faint);
+}
 
-    const float top = HEAD + (Ready() ? 60 : 80), foot = H - FOOT - 50;
-    DrawItems(top, foot - top - 8, [&](const Item& item, float y) { DrawChooseHeading(item, keys, y); }, [&](int row, float y) { DrawChooseRow(*keys[(size_t)row], *fields[(size_t)row], y); });
-    if (items.empty()) ui.Text(W / 2, top + 100, keys.empty() ? "Nothing is changed in F8" : "Nothing here fits", LABEL, ui.theme.dim, HF_ALIGN_CENTRE);
-    if (ui.Button(EDGE, foot, 108, "BACK")) { Go(View::Lobby); return; }
-    if (ui.Button(W - EDGE - 240, foot, 240, "SEND " + std::to_string(chosen) + " CHOSEN", CanSend() && chosen > 0 ? Style::Primary : Style::Disabled)) Send(false, true);
+void Panel::DrawChooseActions()
+{
+    size_t chosen = Chosen();
+    if (ui.Button(W - EDGE - 210, ACTIONS, 210, "SEND " + std::to_string(chosen) + " CHOSEN", CanSend() && chosen > 0 ? Style::Primary : Style::Disabled)) Send(false, true);
 }
 } // namespace panel
