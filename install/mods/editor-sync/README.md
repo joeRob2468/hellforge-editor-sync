@@ -34,7 +34,7 @@ It works like F8's: tabs at the top, the main buttons at the bottom right, and a
 | LOBBY | what was sent to you, and the players with Editor Sync |
 | SEND | your changes, to tick the ones to send |
 | REVIEW | what someone sent, against yours. The tab shows only when there is something, with how many. |
-| HISTORY | what happened |
+| HISTORY | what happened, with an UNDO on each merge |
 
 Point at a button and the line above the buttons says what it does. Tab opens the next tab. F7, Esc and the X close it.
 The keys are F8's where they can be:
@@ -63,7 +63,7 @@ If a piece gets lost on the way, it is sent again by itself.
 
 1. In F7, press REVIEW beside their name, or open the REVIEW tab. NEXT PLAYER goes on to what another one sent.
 2. Decide each conflict: MINE or THEIRS. The buttons on an item's line decide all of its fields.
-3. Press MERGE. UNDO takes it back, until the game closes.
+3. Press MERGE. UNDO takes it back, until the game closes, also from the HISTORY tab.
 
 SHOW lists the changes that need no decision too, with these marks:
 
@@ -99,7 +99,11 @@ One refusal, a player joining or leaving, or 3 minutes without an answer stops i
 
 - UNDO in F7 puts back what the last merge or MAKE EVERYONE USE MINE changed, and nothing else. It needs the download's editor and
   works until the game closes.
-- UNDO knows only the last one, and a merge by SYNC counts. No backup is made: to keep your changes for good, press EXPORT in F8 > PRESETS.
+- HISTORY has an UNDO on each merge, those by SYNC too. It puts back only what that one changed. UNDO on LOBBY takes the newest,
+  and pressing it again goes one further back.
+- A setting that you or a later merge changed since stays as it is. Undo the later merge too, and it goes back to before both.
+- The line that says something was undone has an UNDO as well, which takes that back.
+- No backup is made: to keep your changes for good, press EXPORT in F8 > PRESETS.
   To go back to an export, press RESET TO DEFAULTS in F8, IMPORT it in PRESETS and press APPLY.
 - MUTE shows when you point at a player in F7. It drops what they send and refuses their requests until you leave the lobby.
 

@@ -5,6 +5,7 @@
 #include <vector>
 #include "../install/mods/editor-sync/src/lobby.h"
 #include "../install/mods/editor-sync/src/merge.h"
+#include "../install/mods/editor-sync/src/undo.h"
 #include "../install/mods/editor-sync/src/version.h"
 
 static int g_failed;
@@ -520,6 +521,64 @@ static void TestLogKeepsOut()
     Check(net[1].NoteCount() == notes + 2 && net.nodes[1]->log.size() == at + 2, "two notes at once are both logged");
 }
 
+/* A player's settings, with merges applied to them and undone. */
+struct Game
+{
+    undo::Steps steps;
+    Fields mine;
+    int Merge(const char* name, const Fields& to) { Fields was = mine; for (auto& f : to) mine[f.first] = f.second; return steps.Add(name, was, mine); }
+    int Replace(const Fields& to) { Fields was = mine; mine = to; return steps.Add("all", was, mine); }
+    undo::Change Undo(int id)
+    {
+        undo::Change change = steps.PlanOf(id, mine);
+        for (auto& f : change.fields) mine[f.first] = f.second;
+        for (auto& key : change.resets) mine.erase(key);
+        if (change.moves) steps.Toggle(id);
+        return change;
+    }
+    std::string Is(const char* key) const { auto f = mine.find(key); return f != mine.end() ? f->second.value : "default"; }
+};
+
+static void TestUndo()
+{
+    Game g;
+    g.mine = F({{"a", "70"}, {"b", "1"}});
+    int one = g.Merge("one", F({{"a", "80"}, {"n", "5"}})), two = g.Merge("two", F({{"a", "90"}, {"b", "2"}}));
+    Check(g.Merge("same", F({{"a", "90"}})) == 0 && g.steps.Last()->id == two && g.steps.Of(one)->count == 2, "a merge that changes nothing is no step");
+    undo::Change c = g.Undo(one);
+    Check(g.Is("a") == "90" && g.Is("n") == "default" && c.later == 1 && c.labels.size() == 1, "undoing the older one leaves what the newer one set");
+    g.Undo(two);
+    Check(g.Is("a") == "70" && g.Is("b") == "1" && g.steps.Last() == nullptr, "then the newer one goes back to before both");
+    g.Undo(one);
+    Check(g.Is("a") == "80" && g.Is("n") == "5", "an undo taken back");
+    g.Undo(two);
+    Check(g.Is("a") == "90" && g.Is("b") == "2", "and the other, both are on again");
+    g.Undo(two); g.Undo(one);
+    Check(g.Is("a") == "70" && g.mine.size() == 2, "the newest first comes to the same");
+
+    Game h;
+    h.mine = F({{"a", "70"}, {"b", "1"}});
+    one = h.Merge("one", F({{"a", "80"}, {"b", "2"}}));
+    h.mine["a"].value = "85";
+    c = h.Undo(one);
+    Check(h.Is("a") == "85" && h.Is("b") == "1" && c.later == 1, "what the player changed since stays");
+    h.Undo(one);
+    h.mine["a"].value = "85";
+    two = h.Merge("two", F({{"a", "90"}}));
+    h.Undo(two);
+    Check(h.Is("a") == "85", "undoing goes back to the player's own change in between");
+    h.mine["b"].value = "3";
+    Check(!h.Undo(one).moves && h.steps.Of(one)->on && h.Is("a") == "85" && h.Is("b") == "3", "all of it changed since: it stays as it is, and is not marked undone");
+
+    Game r;
+    r.mine = F({{"a", "1"}, {"b", "2"}});
+    int all = r.Replace(F({{"b", "9"}, {"c", "3"}})), sync = r.Merge("sync", F({{"d", "4"}}));
+    r.Undo(all);
+    Check(r.Is("a") == "1" && r.Is("b") == "2" && r.Is("c") == "default" && r.Is("d") == "4", "a replace is undone after a merge by SYNC, which stays");
+    int line = r.steps.Of(all)->undone;
+    Check(line > sync && r.steps.Of(line)->id == all && r.steps.Toggle(all) == 0 && r.steps.Of(line) == nullptr, "the line that says so leads to its step until it is taken back");
+}
+
 static void TestVersion()
 {
     std::string text(4096, '\0');
@@ -543,6 +602,7 @@ int main()
     TestTransferLog();
     TestVoteLog();
     TestLogKeepsOut();
+    TestUndo();
     TestVersion();
     printf(g_failed ? "%d FAILED\n" : "all passed\n", g_failed);
     return g_failed != 0;

@@ -231,7 +231,16 @@ static void TestMerge()
     Check(b.desk.saved["1"].value == "75" && !b.desk.saved.count("2") && b.desk.saved["9"].value == "4" && b.desk.saved["7"].value == "7", "it puts back what the merge touched, and only that");
     w.Click(1, "UNDO");
     w.Run(1);
-    Check(b.desk.saved["1"].value == "90" && b.desk.saved["2"].value == "1200", "and once more takes it forward again");
+    Check(b.desk.saved["1"].value == "75" && b.desk.saved["7"].value == "7", "with nothing left to undo it does nothing");
+    w.Click(1, "HISTORY");
+    Check(Saw("Undone: Kay-Steam's changes (2 settings)") && Saw("UNDONE"), "the history says so, on a line of its own");
+    w.Point(1, "UNDO");
+    Check(Saw("Puts back in Kay-Steam's changes: Gun \xC2\xB7 1, Gun \xC2\xB7 2"), "its button says what it would change");
+    w.Click(1, "UNDO");
+    w.Run(1);
+    w.Look(1);
+    Check(b.desk.saved["1"].value == "90" && b.desk.saved["2"].value == "1200" && Saw("Back in: Kay-Steam's changes") && !Saw("UNDONE"), "and takes the undo back");
+    w.Click(1, "LOBBY");
 
     a.desk.saved.erase("2"); a.desk.number++;
     w.Look(0);
@@ -751,6 +760,44 @@ static void TestKeys()
     Check(b.lobby.Current().phase == lobby::Phase::None, "nor sends the one to everyone");
 }
 
+static void TestHistoryUndo()
+{
+    World w(2);
+    Player &a = w[0], &b = w[1];
+    b.desk.Set("1", "70");
+    auto merge = [&](const char* key, const char* value) {
+        a.desk.Set(key, value);
+        w.Look(0);
+        w.Click(0, "SEND ");
+        w.Run(2);
+        w.Click(1, "REVIEW");
+        if (Saw("Decide ")) w.Click(1, "THEIRS", 1); /* after the column's title */
+        w.Click(1, "MERGE");
+        w.Run(1);
+    };
+    merge("1", "80");
+    merge("2", "5");
+    merge("1", "90");
+    Check(b.desk.over == 3 && b.desk.saved["1"].value == "90", "three merges");
+    w.Click(1, "HISTORY");
+    Check(World::Find("UNDO", 2) != nullptr && World::Find("UNDO", 3) == nullptr, "each has its UNDO, and the footer none here");
+    w.Click(1, "UNDO", 1);
+    w.Run(1);
+    Check(!b.desk.saved.count("2") && b.desk.saved["1"].value == "90", "the one in the middle is undone, the others stay");
+    b.desk.Set("1", "95");
+    w.Look(1);
+    w.Click(1, "UNDO", 1);
+    w.Run(1);
+    w.Look(1);
+    Check(b.desk.saved["1"].value == "95" && Saw("you changed all of these settings since"), "a setting changed by hand since stays");
+    b.desk.newer = false;
+    w.Look(1);
+    Check(World::Find("UNDO") != nullptr && World::Find("UNDO")->text == "UNDONE", "an editor that cannot reset: no UNDO");
+    bool named = false;
+    for (auto& line : b.log) named |= line.find("Steam") != std::string::npos;
+    Check(!named && Logged(b, "Undone: player 1's changes (1 setting)"), "the log has it without a name");
+}
+
 /* The footer's arrows are pictures, made once for a size. */
 static void TestArrows()
 {
@@ -812,6 +859,7 @@ int main()
     TestLists();
     TestWindow();
     TestKeys();
+    TestHistoryUndo();
     TestArrows();
     TestScreen();
     printf("%d bad\n", g_failed);

@@ -1,6 +1,11 @@
 # Changelog
 
-What changed in each version of Editor Sync, newest first. 0.6.4 is the first public one, a pre-release.
+What changed in each version of Editor Sync, newest first. 0.6.5 is the first public one, a pre-release.
+
+## 0.6.5
+
+- HISTORY has an UNDO on each merge and each use of another player's settings, in any order. Later changes stay.
+- An undo can be taken back. UNDO on LOBBY goes one step further back with each press.
 
 ## 0.6.4
 

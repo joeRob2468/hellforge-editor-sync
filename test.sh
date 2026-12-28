@@ -6,7 +6,7 @@ set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 out="$(mktemp -d "${TMPDIR:-/tmp}/editor-sync.XXXXXX")"
 src=install/mods/editor-sync/src
-plain="$src/preset.cpp $src/merge.cpp $src/lobby.cpp $src/wire.cpp"
+plain="$src/preset.cpp $src/merge.cpp $src/lobby.cpp $src/wire.cpp $src/undo.cpp"
 zig="${ZIG:-tools/zig-linux/zig}"
 [ -x "$zig" ] || zig=zig
 dll=install/app/bundled-mods/hellforge-editor/hellforge_editor.dll

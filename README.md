@@ -39,6 +39,7 @@ API, with Zig in `tools/zig-linux` and Dear ImGui 1.91.9b in `tools/imgui/imgui-
 | `lobby` | The players and what they agree on: sends, votes, force-apply, mute |
 | `wire` | The messages' bytes, and the pieces of a send put together again |
 | `merge` | The three-way merge: yours, theirs, and the last version you shared |
+| `undo` | What each merge changed, and what undoing it would put back |
 | `preset` | Reads, checks and writes the editor's preset format |
 | `editor_link` | Talks to the editor's API, when the editor has one |
 | `symbols` | The arrows in the footer, from the Windows font F8 has them from |
@@ -61,7 +62,8 @@ API, with Zig in `tools/zig-linux` and Dear ImGui 1.91.9b in `tools/imgui/imgui-
   against theirs counts as news once, or two synced players would send for ever.
 - **A merge says what it kept.** The sender leaves those fields out of the base, so they stay a conflict there too.
 - **What no preset can hold** is named by the editor (`left_out`). It is said before an AGREE, since a replace resets it.
-- **UNDO is a merge too**: the old values of the fields that were touched, and a reset for those that were new.
+- **UNDO works by layers** (`undo`): each field has a stack of who set it, oldest first, the player among them. Undoing a merge
+  takes its layer out, so the order does not matter. It is applied as a merge too.
 - **The panel is a class** that is given a lobby and an editor link, so a test can run several players.
 - **The editor saves, not the mod.** A saved value wins over a mod's live edit, so changes always go through the editor.
 

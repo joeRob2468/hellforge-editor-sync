@@ -9,7 +9,7 @@ using namespace wire;
 namespace
 {
 constexpr size_t SENT_KEPT = 8;
-constexpr size_t MAX_PEERS = 16, MAX_NAME = 32, MAX_VERSION = 16, HISTORY = 60;
+constexpr size_t MAX_PEERS = 16, MAX_NAME = 32, MAX_VERSION = 16, HISTORY = 200;
 constexpr int RESENDS = 2; /* of one send to one player, so a broken link is not fed for ever */
 /* The channel takes 64 messages a second from a mod; this leaves room for the lobby's other messages. */
 constexpr uint64_t SEND_EVERY = 40, RETRY_AFTER = 500, GIVE_UP_AFTER = 15000;
@@ -31,9 +31,9 @@ Lobby::Lobby()
     inbox.again = [this](uint64_t from, uint32_t id) { urgent.emplace_back(from, Head(LOST, id)); };
 }
 
-void Lobby::Remember(const std::string& text)
+void Lobby::Remember(const std::string& text, int step)
 {
-    history.push_front({clock, text});
+    history.push_front({clock, text, step});
     if (history.size() > HISTORY) history.pop_back();
 }
 

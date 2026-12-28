@@ -14,6 +14,7 @@
 #include "lobby.h"
 #include "merge.h"
 #include "ui.h"
+#include "undo.h"
 
 namespace panel
 {
@@ -57,7 +58,6 @@ private:
     /* A list's line: a heading (row -1) or one of its fields. */
     struct Item { int row; std::string group; std::vector<int> all; /* a heading's rows, those the search hides too */ std::string label; };
     struct Named { std::string label; bool first; bool shown; }; /* first: its item goes to the top of the list */
-    struct Undo { std::string what; preset::Fields fields; std::vector<std::string> resets; };
 
     lobby::Lobby& lobby;
     editor_link::Link& link;
@@ -98,7 +98,7 @@ private:
     lobby::OfferPtr voteSeen; /* the vote on the page, and since when */
     uint64_t voteSince = 0;
     lobby::OfferPtr forceSeen; /* the force-apply that is being applied */
-    Undo undo;
+    undo::Steps steps; /* what merges and force-applies did, until the game closes */
 
     /* the list on the page */
     std::vector<Item> items;
@@ -120,7 +120,7 @@ private:
     uint64_t lossAt = 0;
 
     void Log(const std::string& line) const { if (log) log("panel: " + line); }
-    void Say(const Line& line, bool good = false);
+    void Say(const Line& line, bool good = false, int step = 0);
     void Flash(const std::string& text) { flash = text; flashUntil = now + 8000; }
     void Go(View to);
 
@@ -136,9 +136,10 @@ private:
     void StartReview(const lobby::OfferPtr& which);
     std::vector<std::string> NotTaken(const preset::Fields& wanted, const std::vector<std::string>& resets) const;
     void LogNotTaken(const std::vector<std::string>& fields) const;
-    void Apply(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<void(bool)> then);
-    Undo UndoOf(const std::string& what, bool instead, const preset::Fields& fields, const std::vector<std::string>& resets) const;
-    void PressUndo();
+    void Apply(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& name, const Line& done, std::function<void(bool)> then);
+    void Put(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<int()> took, std::function<void(bool)> then);
+    void PressUndo(int id);
+    std::string UndoHint(const undo::Step& step) const;
     void ForceByHand();
     void ForceLinked();
     void Send(bool force, bool chosen);
@@ -179,6 +180,7 @@ private:
     void DrawLobby();
     void DrawNext();
     void DrawHistory();
+    void DrawStep(int line, float y);
     void DrawFooter();
     void DrawStatus(float dt);
     std::string Names() const;

@@ -124,7 +124,7 @@ void Panel::Hints(float x, float end, std::string keys)
 /* In the F8 editor's order: the gold one first, then the way back, and the red one at the end. */
 void Panel::DrawActions()
 {
-    const float all = 240, undoW = 100, send = 210, third = W - EDGE - all, second = third - 10 - undoW, first = second - 10 - send;
+    const float all = 240, undoW = 100, send = 210, third = W - EDGE - all, second = third - 10 - undoW, first = (view == View::History ? third : second) - 10 - send;
     const bool can = CanSend(), news = lobby.Peers().empty() || lobby.Unsent(mine.fields) > 0;
     forceArmed = forceArmed && can;
     if (DrawArmed(third)) return;
@@ -133,12 +133,13 @@ void Panel::DrawActions()
     std::string label = going >= 0 ? "SENDING..." : !mine.any ? "NOTHING TO SEND" : !news ? "ALL SENT" : mine.fields.size() == 1 ? "SEND 1 CHANGE" : "SEND ALL " + std::to_string(mine.fields.size()) + " CHANGES";
     if (ui.Button(first, ACTIONS, send, label, can && news ? Style::Primary : Style::Disabled) || (can && news && GoldKey())) { Send(false, false); return; }
     if (going >= 0) ui.Box(first, ACTIONS + ui::BUTTON - 3, send * going, 3, ui.theme.gold);
-    const bool undoes = (!undo.fields.empty() || !undo.resets.empty()) && link.CanReset();
-    if (ui.Button(second, ACTIONS, undoW, "UNDO", undoes && !working ? Style::Normal : Style::Disabled)) { PressUndo(); return; }
+    const undo::Step* last = link.CanReset() ? steps.Last() : nullptr;
+    /* HISTORY has one on each line */
+    if (view != View::History && ui.Button(second, ACTIONS, undoW, "UNDO", last && !working ? Style::Normal : Style::Disabled)) { PressUndo(last->id); return; }
     if (ui.Button(third, ACTIONS, all, "MAKE EVERYONE USE MINE", can ? Style::Danger : Style::Disabled)) forceArmed = true;
 
     if (ui.Over(first, ACTIONS, send, ui::BUTTON)) hint = !mine.any ? "Nothing is changed in F8. Edit a field there, then press APPLY." : "They look at your changes and take what they want. Nothing of theirs changes until then.";
-    if (ui.Over(second, ACTIONS, undoW, ui::BUTTON)) hint = undoes ? "Undoes: " + undo.what : "Undoes the last merge. There is nothing to undo yet.";
+    if (view != View::History && ui.Over(second, ACTIONS, undoW, ui::BUTTON)) hint = last ? UndoHint(*last) : "Undoes the last merge. There is nothing to undo.";
     if (ui.Over(third, ACTIONS, all, ui::BUTTON)) hint = "Replaces everyone's F8 settings with yours. You are asked once more, and then all of them have to agree.";
 }
 
@@ -326,10 +327,24 @@ static std::string Ago(uint64_t ms)
     return s < 60 ? std::to_string(s) + " s ago" : s < 3600 ? std::to_string(s / 60) + " min ago" : std::to_string(s / 3600) + " h ago";
 }
 
+/* A merge's settings and its UNDO; the line that says it was undone has one too, which takes that back. */
+void Panel::DrawStep(int line, float y)
+{
+    const undo::Step* step = steps.Of(line);
+    if (step == nullptr) return;
+    const float w = 80, x = W - EDGE - 14 - w;
+    if (step->id == line) ui.Text(x - 14, y + ui::ROW / 2, Count(step->count, "setting"), SMALL, ui.theme.faint, HF_ALIGN_RIGHT);
+    if (step->id == line && !step->on) { ui.Text(x + w / 2, y + ui::ROW / 2, "UNDONE", TINY, ui.theme.faint, HF_ALIGN_CENTRE, HF_FACE_TITLE); return; }
+    if (!link.CanReset()) return;
+    const bool pressed = ui.Button(x, y + 3, w, "UNDO", working ? Style::Disabled : Style::Normal, ui::ROW - 6);
+    if (ui.Over(x, y + 3, w, ui::ROW - 6)) hint = UndoHint(*step);
+    if (pressed) PressUndo(step->id);
+}
+
 void Panel::DrawHistory()
 {
     const auto& events = lobby.History();
-    DrawHeading("HISTORY", "What happened, the newest first");
+    DrawHeading("HISTORY", "What happened, the newest first. Each merge can be undone on its own, until the game closes");
     DrawStrip(TABLE, {{EDGE, "WHEN"}, {EDGE + 110, "WHAT"}});
     const float y = TABLE + STRIP + 2, h = BODY_END - y - 4;
     if (events.empty()) ui.Text(EDGE, y + 20, "Nothing yet", SMALL, ui.theme.faint);
@@ -341,7 +356,8 @@ void Panel::DrawHistory()
         if (at > y - ui::ROW && at < y + h)
         {
             ui.Text(EDGE, at + ui::ROW / 2, Ago(now > e.at ? now - e.at : 0), SMALL, ui.theme.faint);
-            ui.Cell(EDGE + 110, at + ui::ROW / 2, BODY - 130, e.text, ui.theme.text);
+            ui.Cell(EDGE + 110, at + ui::ROW / 2, BODY - (e.step ? 330 : 130), e.text, ui.theme.text);
+            DrawStep(e.step, at);
         }
         at += ui::ROW;
     }

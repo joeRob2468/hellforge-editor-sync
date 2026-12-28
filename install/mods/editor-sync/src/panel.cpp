@@ -9,12 +9,12 @@ using merge::State;
 
 std::string Count(size_t n, const char* what) { return std::to_string(n) + " " + what + (n == 1 ? "" : "s"); }
 
-void Panel::Say(const Line& line, bool good)
+void Panel::Say(const Line& line, bool good, int step)
 {
     message = line.shown;
     messageGood = good;
     messageAge = 0;
-    lobby.Remember(line.shown);
+    lobby.Remember(line.shown, step);
     Log(line.logged);
     link.Sound(good ? Tone::Apply : Tone::Error);
 }
@@ -143,50 +143,60 @@ void Panel::LogNotTaken(const std::vector<std::string>& fields) const
     if (!line.empty()) Log("did not take: " + line);
 }
 
-/* What puts back the fields an apply is about to touch, and only those: a later change to another one stays. */
-Panel::Undo Panel::UndoOf(const std::string& what, bool instead, const preset::Fields& fields, const std::vector<std::string>& resets) const
-{
-    Undo out;
-    out.what = what;
-    std::set<std::string> touched(resets.begin(), resets.end());
-    for (auto& f : fields) touched.insert(f.first);
-    if (instead) for (auto& f : mine.fields) touched.insert(f.first);
-    for (auto& key : touched)
-    {
-        auto was = mine.fields.find(key);
-        auto becomes = fields.find(key);
-        if (was == mine.fields.end()) { if (becomes != fields.end()) out.resets.push_back(key); }
-        else if (becomes == fields.end() || !preset::SameValue(was->second.value, becomes->second.value)) out.fields[key] = was->second;
-    }
-    return out;
-}
-
-/* A preset through the editor: applied, saved, and read back to see that it took. mine is as the editor just gave it. */
-void Panel::Apply(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<void(bool)> then)
+/* A preset through the editor: applied, saved, and read back to see that it took. took: it did, for the history's step. */
+void Panel::Put(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<int()> took, std::function<void(bool)> then)
 {
     working = true;
-    Undo back = UndoOf(done.shown, what == editor_link::APPLY_INSTEAD, fields, resets);
-    link.Ask(what, preset::Write("Editor Sync", fields, resets), [this, fields, resets, done, then, back](bool ok, const std::string& text) {
+    link.Ask(what, preset::Write("Editor Sync", fields, resets), [this, fields, resets, done, took, then](bool ok, const std::string& text) {
         working = false;
         if (!ok) { Say(text); then(false); return; }
-        undo = back;
+        const int step = took();
         then(true);
-        WithChanges([this, fields, resets, done] {
+        WithChanges([this, fields, resets, done, step] {
             std::vector<std::string> left = NotTaken(fields, resets);
             LogNotTaken(left);
-            Say(left.empty() ? done : done + ", but " + Count(left.size(), "field") + " did not take: see F8 > PRESETS and the editor's log", left.empty());
+            Say(left.empty() ? done : done + ", but " + Count(left.size(), "field") + " did not take: see F8 > PRESETS and the editor's log", left.empty(), step);
             Flash(message);
         });
     });
 }
 
-void Panel::PressUndo()
+/* Put, as a step that can be undone; name is what the history calls it then. mine is as the editor just gave it. */
+void Panel::Apply(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& name, const Line& done, std::function<void(bool)> then)
+{
+    preset::Fields was = mine.fields, is = what == editor_link::APPLY_INSTEAD ? preset::Fields() : was;
+    for (auto& key : resets) is.erase(key);
+    for (auto& f : fields) is[f.first] = f.second;
+    Put(what, fields, resets, done, [this, name, was, is] { return steps.Add(name, was, is); }, std::move(then));
+}
+
+/* A step undone, or an undone one on again. */
+void Panel::PressUndo(int id)
 {
     Log("UNDO pressed");
-    WithChanges([this] {
-        Undo back = undo;
-        Apply(editor_link::APPLY_OVER, back.fields, back.resets, "Undone: your settings are as they were before", [](bool) {});
+    WithChanges([this, id] {
+        const undo::Step* step = steps.Of(id);
+        if (step == nullptr) return;
+        undo::Change change = steps.PlanOf(id, mine.fields);
+        if (!change.moves) { Say("Nothing to undo: you changed all of these settings since"); return; }
+        const size_t back = change.labels.size();
+        Line done = Line(step->on ? "Undone: " : "Back in: ") + step->name + " (" + (change.later ? std::to_string(back) + " of " : "") + Count(step->count, "setting") +
+            (change.later ? ", " + std::to_string(change.later) + " changed later" : "") + ")";
+        if (back == 0) { Say(done, true, steps.Toggle(id)); return; }
+        Put(editor_link::APPLY_OVER, change.fields, change.resets, done, [this, id] { return steps.Toggle(id); }, [](bool) {});
     });
+}
+
+/* Which settings the button would change now. */
+std::string Panel::UndoHint(const undo::Step& step) const
+{
+    undo::Change change = steps.PlanOf(step.id, mine.fields);
+    const size_t n = change.labels.size();
+    std::string out = (step.on ? "Undoes " : "Puts back in ") + step.name.shown + ": ";
+    for (size_t i = 0; i < n && i < 3; i++) out += (i ? ", " : "") + change.labels[i];
+    if (n > 3) out += " and " + std::to_string(n - 3) + " more";
+    if (change.later) out += (n ? ". " : "") + std::to_string(change.later) + " changed later " + (change.later == 1 ? "stays" : "stay") + " as " + (change.later == 1 ? "it is" : "they are");
+    return out;
 }
 
 /* ---- force-apply ---- */
@@ -211,7 +221,8 @@ void Panel::ForceLinked()
         working = false;
         if (lobby.Current().offer != agreed) return;
         if (!ok) { Say(why); ForceByHand(); return; }
-        Apply(editor_link::APPLY_INSTEAD, agreed->fields, {}, Line(agreed->name, IdOf(agreed->from)) + "'s settings are applied and saved", [this, agreed](bool applied) {
+        const Line whose = Line(agreed->name, IdOf(agreed->from)) + "'s settings";
+        Apply(editor_link::APPLY_INSTEAD, agreed->fields, {}, whose, whose + " are applied and saved", [this, agreed](bool applied) {
             if (lobby.Current().offer != agreed) return;
             if (applied) lobby.ForceApplied(); else ForceByHand();
         });
@@ -316,7 +327,8 @@ void Panel::MergeLinked()
         preset::Fields taken = plan.Taken();
         std::vector<std::string> resets = plan.Resets();
         if (taken.empty() && resets.empty()) { FinishMerge(); Say("Merged: you kept your own values", true); return; }
-        Apply(editor_link::APPLY_OVER, taken, resets, Line(offer->name, IdOf(offer->from)) + "'s changes are merged and saved", [this](bool ok) { if (ok) FinishMerge(); });
+        const Line whose = Line(offer->name, IdOf(offer->from)) + "'s changes";
+        Apply(editor_link::APPLY_OVER, taken, resets, whose, whose + " are merged and saved", [this](bool ok) { if (ok) FinishMerge(); });
     });
 }
 
@@ -362,9 +374,10 @@ void Panel::AutoMerge()
         LogMerge(*next, of);
         preset::Fields taken = of.Taken();
         if (taken.empty()) { if (open == 0) lobby.Merged(next, of.NotTaken()); return; }
-        Line done = Line(next->name, IdOf(next->from)) + "'s changes are merged and saved";
+        const Line whose = Line(next->name, IdOf(next->from)) + "'s changes";
+        Line done = whose + " are merged by SYNC";
         if (open > 0) done = done + ", " + Count((size_t)open, "conflict") + " left for you";
-        Apply(editor_link::APPLY_OVER, taken, {}, done, [this, next, open, kept = of.NotTaken()](bool ok) { if (ok && open == 0) lobby.Merged(next, kept); });
+        Apply(editor_link::APPLY_OVER, taken, {}, whose, done, [this, next, open, kept = of.NotTaken()](bool ok) { if (ok && open == 0) lobby.Merged(next, kept); });
     });
 }
 

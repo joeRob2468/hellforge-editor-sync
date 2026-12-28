@@ -22,7 +22,7 @@ struct Line
     Line(const char* text) : shown(text), logged(text) {}
     Line(const std::string& text) : shown(text), logged(text) {}
     Line(const std::string& toShow, const std::string& toLog) : shown(toShow), logged(toLog) {}
-    Line operator+(const std::string& more) const { return Line(shown + more, logged + more); }
+    Line operator+(const Line& more) const { return Line(shown + more.shown, logged + more.logged); }
 };
 using wire::IdOf;
 
@@ -31,8 +31,8 @@ struct Offer { uint32_t id = 0; uint64_t from = 0; std::string name; preset::Fie
 using OfferPtr = std::shared_ptr<const Offer>;
 
 struct Peer { std::string name, version; uint64_t seen = 0; };
-/* Something the player was told, for the panel's history. */
-struct Event { uint64_t at; std::string text; };
+/* Something the player was told, for the panel's history. step: what it did, for its UNDO (undo.h), 0 nothing. */
+struct Event { uint64_t at; std::string text; int step; };
 
 enum class Vote { Waiting, Yes, No };
 enum class Phase { None, Voting, Apply };
@@ -95,7 +95,7 @@ public:
     int NoteCount() const { return notes; }
     /* The last things the player was told, the newest first; the panel adds its own. */
     const std::deque<Event>& History() const { return history; }
-    void Remember(const std::string& text);
+    void Remember(const std::string& text, int step = 0);
     uint64_t Now() const { return clock; }
 
 private:
