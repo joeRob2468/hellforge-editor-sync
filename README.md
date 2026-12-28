@@ -45,6 +45,8 @@ This folder is its own git repository. The HellForge one ignores it, so none of 
 - **Nothing from the network is trusted.** Sizes, field names and values are checked, and the text is rewritten before
   the editor sees it.
 - **AUTO-MERGE takes no conflict.** It uses the same comparison as a review, and leaves every conflict to the player.
+- **AUTO-SEND remembers who has it.** A player who came after the last full send gets one of their own.
+- **What no preset can hold** is named by the editor (`left_out`). It is said before an AGREE, since a replace resets it.
 - **UNDO is a merge too**: the old values of the fields that were touched, and a reset for those that were new.
 - **The panel is a class** that is given a lobby and an editor link, so a test can run several players.
 - **The editor saves, not the mod.** A saved value wins over a mod's live edit, so changes always go through the editor.

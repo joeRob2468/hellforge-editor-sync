@@ -7,19 +7,22 @@
 #define HF_EDITOR_API "hf_editor_api"
 #define HF_EDITOR_TEXT_MAX (4u << 20)
 
-/* ask: what for, with TRY and REPORT OR-ed into MERGE or REPLACE.
+/* ask: what for, with the flags OR-ed into MERGE or REPLACE.
  * TRY: the answer says what would come of it, and nothing is applied, saved, backed up or staged. A value the game itself
  * would refuse shows only when it is applied.
  * REPORT: a DONE request's answer is JSON, each key of the preset either applied or left:
  *     {"applied": 12, "reset": 1, "left": [{"key": "...", "why": "..."}]}
- * reset counts the keys set back to default. */
-enum { HF_EDITOR_READ = 1,     /* the saved changes; the answer is a preset */
+ * reset counts the keys set back to default.
+ * ONE_BACKUP: no other backup of the saved changes while the last one has the same "backup_name", for a mod that applies
+ * again and again. */
+enum { HF_EDITOR_READ = 1,     /* the saved changes; the answer is a preset, and "left_out" in it names those a preset cannot hold */
     HF_EDITOR_MERGE = 2,       /* the preset in text applied over the saved changes, and saved */
     HF_EDITOR_REPLACE = 3,     /* the same, every other saved change back to its default */
     HF_EDITOR_READ_STAGED = 4, /* the values staged and not applied yet, as a preset; a staged reset is not in it */
-    HF_EDITOR_TRY = 0x100u, HF_EDITOR_REPORT = 0x200u };
+    HF_EDITOR_TRY = 0x100u, HF_EDITOR_REPORT = 0x200u, HF_EDITOR_ONE_BACKUP = 0x400u };
 /* A preset to MERGE may have "reset": ["key", ...] beside its fields: those keys' saved changes go back to default in the
- * same apply. A key that is in fields too is not reset, and one with nothing saved is no error. */
+ * same apply. A key that is in fields too is not reset, and one with nothing saved is no error.
+ * A preset to MERGE or REPLACE may have "backup_name": what PRESETS calls the backups made before it, at most 40 bytes. */
 /* answer: how it stands */
 enum { HF_EDITOR_WAITING = 0, HF_EDITOR_DONE = 1, HF_EDITOR_REFUSED = 2 /* the text says why */, HF_EDITOR_UNKNOWN = 3 };
 /* HfEditorBar.flags, and what bar returns */

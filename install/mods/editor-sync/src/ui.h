@@ -1,5 +1,6 @@
 /* The panel's widgets, drawn to look like the F8 editor's: its colours, text sizes, buttons and interface size. */
 #pragma once
+#include <functional>
 #include <string>
 #include "editor_link.h"
 #include "hellforge_mod.h"
@@ -27,6 +28,7 @@ class Ui
 public:
     Theme theme;
     const HfInput* in = nullptr;
+    std::function<std::string(uint32_t key)> textOf; /* what a key types; left out, plain letters and digits */
 
     /* A panel of w x h units in the middle of the screen, at the editor's interface size where that fits. */
     void Begin(const HfDraw& draw, const HfInput& input, const Theme& look, float w, float h);

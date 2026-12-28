@@ -23,6 +23,8 @@ class Panel
 {
 public:
     std::function<void(const std::string&)> log;
+    /* What a virtual key types with the keys held now, as UTF-8; left out, plain letters and digits. */
+    void TypeWith(std::function<std::string(uint32_t key)> text) { ui.textOf = std::move(text); }
 
     Panel(lobby::Lobby& lobby, editor_link::Link& link) : lobby(lobby), link(link) {}
     void Opened(bool open);
@@ -77,6 +79,7 @@ private:
     /* merging */
     lobby::OfferPtr offer; /* under review */
     merge::Plan plan, preview;
+    lobby::OfferPtr gapOk; /* the vote whose losses no backup holds this player has been told of */
     bool staleOk = false, importForce = false;
     std::string import; /* the preset to import next, as F8 lists it */
     std::set<uint64_t> trusted;          /* players whose changes merge by themselves */
@@ -107,6 +110,7 @@ private:
     /* panel.cpp */
     void ReadExport();
     void SetMine(const std::string& text);
+    void LogLeftOut(const std::vector<std::string>& before) const;
     void Read(std::function<void(bool ok, const std::string& why)> then);
     void Refresh();
     void Changed(const preset::Fields& before);
@@ -115,7 +119,7 @@ private:
     void StartReview(const lobby::OfferPtr& which);
     std::vector<std::string> NotTaken(const preset::Fields& wanted, const std::vector<std::string>& resets) const;
     void LogNotTaken(const std::vector<std::string>& fields) const;
-    void Apply(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<void(bool)> then);
+    void Apply(editor_link::What what, const char* backup, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<void(bool)> then);
     Undo UndoOf(const std::string& what, bool instead, const preset::Fields& fields, const std::vector<std::string>& resets) const;
     void PressUndo();
     void ForceByHand();
@@ -128,6 +132,8 @@ private:
     void MergeByHand();
     void PressMerge();
     void Agree();
+    std::string Gap() const;
+    bool AgreeButton(float x, float y);
     void AutoMerge();
     void AutoSend();
     void SendIfChanged();

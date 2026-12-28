@@ -29,7 +29,7 @@ REVIEW closes F8 and opens the merge; what you staged stays staged. With HellFor
 
 1. In F8, press APPLY. Changes you only staged are not sent.
 2. In F7, press SEND ALL. To send only some, press CHOOSE WHAT TO SEND and tick them.
-3. A note is optional: the others see it beside your changes. It takes letters, digits, spaces and `, . -`.
+3. A note is optional: the others see it beside your changes. Up to 80 characters.
 
 If a piece gets lost on the way, it is sent again by itself.
 
@@ -57,7 +57,7 @@ closes, so the first merge of a session asks about every field where you differ.
 
 Both switches need the download's editor, start off, and go off when you leave the lobby.
 
-- **AUTO-SEND** sends your changes to everyone 2 seconds after you press APPLY.
+- **AUTO-SEND** sends your changes to everyone 2 seconds after you press APPLY. A player who joins later gets them too.
 - **AUTO-MERGE**, beside a player's name, merges what they send. It takes only what you have not changed yourself.
   Conflicts wait for your REVIEW.
 
@@ -76,7 +76,8 @@ For two players who tune together, both switch on both.
 - The download's editor keeps your changes as a `Backup` preset before each merge and force-apply, and what you staged
   as `Backup staged`. To go back, press RESET TO DEFAULTS in F8, IMPORT one
   in PRESETS and press APPLY.
-- It keeps the newest 10 of each kind, and AUTO-MERGE makes them too. SAVE OVER or rename one to keep it for good.
+- It keeps the newest 10 of each kind, each named after what came next: `Before a merge`, `Before
+  AUTO-MERGE`. A row of auto-merges keeps one, from before the first. SAVE OVER or rename one to keep it for good.
 - MUTE in F7 drops what a player sends and refuses their force-applies until you leave the lobby.
 
 ## If something goes wrong

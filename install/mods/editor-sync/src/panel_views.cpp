@@ -55,6 +55,7 @@ bool Panel::DrawMine(float y)
     if (!mine.fresh) ui.Text(x, y + 25, "Out of date. Press F8 > PRESETS > EXPORT, then come back.", LABEL, ui.theme.error);
     else if (unsent > 0) ui.Text(x, y + 25, Count(unsent, "change") + " not sent yet", LABEL, ui.theme.pending);
     else if (mine.any) ui.Text(x, y + 25, "up to date", LABEL, ui.theme.ok);
+    if (!mine.leftOut.empty()) ui.Text(EDGE + 560, y + 25, Count(mine.leftOut.size(), "more change") + " can't be sent or backed up", SMALL, ui.theme.pending);
     bool back = !undo.fields.empty() || !undo.resets.empty();
     if (back && link.CanReset() && view == View::Lobby)
     {
@@ -104,6 +105,14 @@ void Panel::DrawSend(bool ready, float y)
     else ui.Text(EDGE + 212, y + 91, "Your settings replace everyone's, all of them. Only if every player with Editor Sync agrees.", SMALL, ui.theme.faint);
 }
 
+/* It says what is lost for good, and has to be pressed again after that. */
+bool Panel::AgreeButton(float x, float y)
+{
+    bool backedUp = mine.fresh || staleOk, told = !mine.leftOut.empty() && gapOk == lobby.Current().offer;
+    std::string label = told ? "AGREE AND LOSE " + std::to_string(mine.leftOut.size()) : backedUp ? "AGREE" : "AGREE, NO BACKUP";
+    return ui.Button(x, y, 200, label, backedUp && !told ? Style::Primary : Style::Danger);
+}
+
 /* The player asked: their settings against this player's, one line of counts. */
 void Panel::DrawForceAsked(float y)
 {
@@ -114,12 +123,13 @@ void Panel::DrawForceAsked(float y)
     ui.Title(EDGE + 16, y + 24, f.offer->name + " asks to force-apply their settings to everyone", 18, ui.theme.gold);
     ui.Text(EDGE + 16, y + 52, "All your F8 changes would be replaced: " + std::to_string(of.Count(merge::State::Conflict)) + " get their value, " + std::to_string(lost) +
         " go back to default, " + std::to_string(of.Count(merge::State::Add)) + " are new.", LABEL, ui.theme.text);
-    ui.Text(EDGE + 16, y + 74, mine.live ? "Nothing happens unless everyone agrees. Then it is applied at once. Backups of yours, staged ones too, are kept in PRESETS." :
-        "Nothing happens unless everyone agrees. Your last export stays in PRESETS as your backup.", SMALL, ui.theme.faint);
+    std::string gap = Gap();
+    if (!gap.empty()) ui.Cell(EDGE + 16, y + 74, BODY - 32, gap, ui.theme.error, SMALL);
+    else ui.Text(EDGE + 16, y + 74, mine.live ? "Nothing happens unless everyone agrees. Then it is applied at once. Backups of yours, staged ones too, are kept in PRESETS." :
+        "Nothing happens unless everyone agrees. Your last export stays in PRESETS as your backup. Changes F8 can't export are lost.", SMALL, ui.theme.faint);
     if (ui.Button(W - EDGE - 216, y + 96, 200, "SEE WHAT CHANGES")) { ComparePreview(); Go(View::Preview); return; }
     if (f.own == Vote::Yes) { ui.Text(EDGE + 16, y + 113, "You agreed. Waiting for the others.", LABEL, ui.theme.ok); return; }
-    bool backedUp = mine.fresh || staleOk;
-    if (ui.Button(EDGE + 16, y + 96, 200, backedUp ? "AGREE" : "AGREE, NO BACKUP", backedUp ? Style::Primary : Style::Danger)) { Agree(); return; }
+    if (AgreeButton(EDGE + 16, y + 96)) { Agree(); return; }
     if (ui.Button(EDGE + 228, y + 96, 140, "REFUSE", Style::Danger)) { Log("REFUSE pressed"); lobby.Answer(false); return; }
     if (ui.Button(EDGE + 380, y + 96, 180, "REFUSE AND MUTE", Style::Danger)) { Log("REFUSE AND MUTE pressed"); trusted.erase(f.offer->from); lobby.Mute(f.offer->from, true); }
 }

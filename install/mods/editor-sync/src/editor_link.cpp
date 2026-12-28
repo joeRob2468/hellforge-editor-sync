@@ -73,7 +73,7 @@ bool EditorLink::ShowBar(const Bar& bar, int* pressed)
 /* Changes are read again and again, so a read is logged only when it goes another way than the last. */
 void EditorLink::LogResult(What what, bool ok, const std::string& text)
 {
-    std::string line = what == CHANGES ? "reading the changes" : what == APPLY_OVER ? "applying over the changes" : "applying instead of the changes";
+    std::string line = what == CHANGES ? "reading the changes" : what == APPLY_INSTEAD ? "applying instead of the changes" : "applying over the changes";
     line += ok ? ": done, " : ": failed, ";
     line += ok && what == CHANGES ? std::to_string(text.size()) + " bytes" : preset::Clean(text, 800);
     if (what == CHANGES && line == lastRead) return;
@@ -99,7 +99,8 @@ void EditorLink::Poll(uint64_t now)
     if (r.ticket == 0)
     {
         /* a report names every field left out, which the log then has */
-        uint32_t what = r.what | (r.what != CHANGES && CanReset() ? (uint32_t)HF_EDITOR_REPORT : 0u);
+        uint32_t what = r.what == CHANGES ? HF_EDITOR_READ : r.what == APPLY_INSTEAD ? HF_EDITOR_REPLACE : HF_EDITOR_MERGE;
+        if (r.what != CHANGES && CanReset()) what |= HF_EDITOR_REPORT | (r.what == APPLY_OFTEN ? HF_EDITOR_ONE_BACKUP : 0u);
         r.ticket = Found() ? api->ask(mod, what, r.text.data(), (uint32_t)r.text.size()) : 0;
         r.asked = now;
         if (r.ticket == 0) Finish(false, SILENT);

@@ -39,10 +39,21 @@ void Panel::SetMine(const std::string& text)
     files::Mine read;
     read.live = read.fresh = true;
     if (preset::Read(text, &p, &read.error)) read.fields = std::move(p.fields);
+    read.leftOut = std::move(p.leftOut);
     read.any = !read.fields.empty();
+    std::vector<std::string> before = mine.leftOut;
     mine = std::move(read);
+    LogLeftOut(before);
     mineAge = 0;
     if (view == View::Choose) arranged = false;
+}
+
+void Panel::LogLeftOut(const std::vector<std::string>& before) const
+{
+    if (before == mine.leftOut) return;
+    std::string line = std::to_string(mine.leftOut.size()) + " changes cannot be sent or backed up";
+    for (auto& label : mine.leftOut) line += (&label == &mine.leftOut[0] ? ": " : ", ") + label;
+    Log(preset::Clean(line, 900));
 }
 
 void Panel::Read(std::function<void(bool, const std::string&)> then)
@@ -150,11 +161,11 @@ Panel::Undo Panel::UndoOf(const std::string& what, bool instead, const preset::F
 }
 
 /* A preset through the editor: applied, saved, and read back to see that it took. mine is as the editor just gave it. */
-void Panel::Apply(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<void(bool)> then)
+void Panel::Apply(editor_link::What what, const char* backup, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<void(bool)> then)
 {
     working = true;
     Undo back = UndoOf(done.shown, what == editor_link::APPLY_INSTEAD, fields, resets);
-    link.Ask(what, preset::Write("Editor Sync", fields, resets), [this, fields, resets, done, then, back](bool ok, const std::string& text) {
+    link.Ask(what, preset::Write("Editor Sync", fields, resets, backup), [this, fields, resets, done, then, back](bool ok, const std::string& text) {
         working = false;
         if (!ok) { Say(text); then(false); return; }
         undo = back;
@@ -173,7 +184,7 @@ void Panel::PressUndo()
     Log("UNDO pressed");
     WithChanges([this] {
         Undo back = undo;
-        Apply(editor_link::APPLY_OVER, back.fields, back.resets, "Undone: your settings are as they were before", [](bool) {});
+        Apply(editor_link::APPLY_OVER, "Before UNDO", back.fields, back.resets, "Undone: your settings are as they were before", [](bool) {});
     });
 }
 
@@ -199,15 +210,32 @@ void Panel::ForceLinked()
         working = false;
         if (lobby.Current().offer != agreed) return;
         if (!ok) { Say(why); ForceByHand(); return; }
-        Apply(editor_link::APPLY_INSTEAD, agreed->fields, {}, Line(agreed->name, IdOf(agreed->from)) + "'s settings are applied and saved", [this, agreed](bool applied) {
+        Apply(editor_link::APPLY_INSTEAD, "Before a force-apply", agreed->fields, {}, Line(agreed->name, IdOf(agreed->from)) + "'s settings are applied and saved", [this, agreed](bool applied) {
             if (lobby.Current().offer != agreed) return;
             if (applied) lobby.ForceApplied(); else ForceByHand();
         });
     });
 }
 
+/* What a yes loses for good, "" nothing: a replace resets these, and neither a backup nor UNDO has them. */
+std::string Panel::Gap() const
+{
+    if (mine.leftOut.empty()) return "";
+    std::string out = Count(mine.leftOut.size(), "change") + " of yours can't be backed up and would be gone for good: ";
+    for (size_t i = 0; i < mine.leftOut.size() && i < 3; i++) out += (i ? ", " : "") + mine.leftOut[i];
+    return out + (mine.leftOut.size() > 3 ? " and " + std::to_string(mine.leftOut.size() - 3) + " more" : "");
+}
+
 void Panel::Agree()
 {
+    const lobby::OfferPtr& asked = lobby.Current().offer;
+    if (!mine.leftOut.empty() && gapOk != asked)
+    {
+        Log("AGREE pressed: told first what no backup holds");
+        gapOk = asked;
+        Say("Not agreed yet: some of your changes would be gone for good. Press the button again to go on.");
+        return;
+    }
     bool backedUp = mine.fresh || staleOk;
     Log(backedUp ? "AGREE pressed" : "AGREE, NO BACKUP pressed");
     if (backedUp) { lobby.Answer(true); return; }
@@ -278,7 +306,7 @@ void Panel::MergeLinked()
         preset::Fields taken = plan.Taken();
         std::vector<std::string> resets = plan.Resets();
         if (taken.empty() && resets.empty()) { FinishMerge(); Say("Merged: you kept your own values", true); return; }
-        Apply(editor_link::APPLY_OVER, taken, resets, Line(offer->name, IdOf(offer->from)) + "'s changes are merged and saved", [this](bool ok) { if (ok) FinishMerge(); });
+        Apply(editor_link::APPLY_OVER, "Before a merge", taken, resets, Line(offer->name, IdOf(offer->from)) + "'s changes are merged and saved", [this](bool ok) { if (ok) FinishMerge(); });
     });
 }
 
@@ -326,14 +354,16 @@ void Panel::AutoMerge()
         if (taken.empty()) { if (open == 0) lobby.Merged(next); return; }
         Line done = Line(next->name, IdOf(next->from)) + "'s changes are merged and saved";
         if (open > 0) done = done + ", " + Count((size_t)open, "conflict") + " left for you";
-        Apply(editor_link::APPLY_OVER, taken, {}, done, [this, next, open](bool ok) { if (ok && open == 0) lobby.Merged(next); });
+        Apply(editor_link::APPLY_OFTEN, "Before AUTO-MERGE", taken, {}, done, [this, next, open](bool ok) { if (ok && open == 0) lobby.Merged(next); });
     });
 }
 
 void Panel::SendIfChanged()
 {
-    if (!mine.any || lobby.Unsent(mine.fields) == 0) return;
-    std::string why = lobby.SendChanges(mine.fields);
+    bool changed = mine.any && lobby.Unsent(mine.fields) > 0;
+    uint64_t late = lobby.Behind();
+    if (!changed && late == 0) return;
+    std::string why = changed ? lobby.SendChanges(mine.fields) : lobby.CatchUp(late, mine.fields);
     Log(why.empty() ? "AUTO-SEND sends the changes" : "AUTO-SEND waits: " + why);
     if (!why.empty()) autoAt = now + 5000;
 }
@@ -345,6 +375,7 @@ void Panel::AutoSend()
     uint32_t number = 0;
     if (!link.Changes(&number)) { if (autoAt == 0) autoAt = now + 5000; }
     else if (number != autoNumber) { autoNumber = number; autoAt = now + 2000; }
+    if (autoAt == 0 && lobby.Behind() != 0) autoAt = now + 2000;
     if (autoAt == 0 || now < autoAt || lobby.Sending() >= 0 || lobby.Current().phase != lobby::Phase::None) return;
     autoAt = 0;
     WithChanges([this] { SendIfChanged(); });

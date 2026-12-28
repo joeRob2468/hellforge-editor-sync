@@ -18,7 +18,9 @@ void Panel::CountLoss()
             auto theirs = asked->fields.find(own.first);
             lost += theirs == asked->fields.end() || !preset::SameValue(theirs->second.value, own.second.value);
         }
-        loss = lost == 0 ? ". You lose nothing" : ". You would lose " + Count(lost, "change");
+        size_t gone = mine.leftOut.size();
+        if (gone > 0) loss = "You would lose " + Count(lost + gone, "change") + ", " + std::to_string(gone) + " for good (no backup). ";
+        else loss = lost == 0 ? ". You lose nothing" : ". You would lose " + Count(lost, "change");
     });
 }
 
@@ -44,7 +46,10 @@ editor_link::Bar Panel::BarOf(const Request& r) const
 {
     switch (r.about)
     {
-    case About::Vote: return {shownId, r.offer->name + " asks to replace everyone's F8 changes with theirs" + loss, "AGREE", "REFUSE", false};
+    case About::Vote:
+        /* F8 cuts a long line at its end, so what is lost for good comes first */
+        if (!loss.empty() && loss[0] != '.') return {shownId, loss + r.offer->name + " asks to force-apply their settings", "AGREE", "REFUSE", false};
+        return {shownId, r.offer->name + " asks to replace everyone's F8 changes with theirs" + loss, "AGREE", "REFUSE", false};
     case About::Steps: return {shownId, r.offer->name + "'s settings could not be applied for you", "STEPS", "", true};
     case About::Flash: return {shownId, flash, "", "", false};
     case About::Offer: return {shownId, r.offer->name + " sent " + Count(r.offer->fields.size(), "change") + (r.offer->note.empty() ? "" : ", \"" + r.offer->note + "\"") +
@@ -57,6 +62,7 @@ void Panel::Pressed(const Request& r, bool yes)
 {
     editor_link::Bar bar = BarOf(r);
     Log((yes ? bar.yes : bar.no) + " pressed in F8");
+    if (r.about == About::Vote && yes && !mine.leftOut.empty() && loss.empty()) { Log("not agreed yet: what it costs is not on the screen"); return; }
     if (r.about == About::Vote) { lobby.Answer(yes); return; }
     if (r.about == About::Offer && !yes) { later.insert(r.offer); return; }
     if (!yes) return;

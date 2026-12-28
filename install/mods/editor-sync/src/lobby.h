@@ -66,6 +66,8 @@ public:
 
     /* These return "" or why not. */
     std::string SendChanges(const preset::Fields& fields, bool part = false, const std::string& note = "");
+    /* For a player who came after the last send of everything: the same to them alone. */
+    std::string CatchUp(uint64_t peer, const preset::Fields& fields);
     std::string AskForce(const preset::Fields& fields);
     void Answer(bool yes);
     void StopForce(); /* the asker's vote, or an agreed one's panel */
@@ -86,6 +88,8 @@ public:
     /* How many of these fields are not as this player last sent them, or as a force-apply last left everyone. */
     size_t Unsent(const preset::Fields& mine) const;
     bool Sent(const std::string& key, const std::string& value) const;
+    /* A player who came after the last send of everything, 0 none. */
+    uint64_t Behind() const;
     /* 0 to 1 while an offer goes out, else -1. */
     float Sending() const;
     /* The last thing that happened, for the panel; the number changes with each. */
@@ -107,7 +111,7 @@ private:
     std::map<uint32_t, OfferPtr> sent; /* the last few, for the merge of one sent before the newest */
     std::set<uint32_t> forced; /* which of the sends were force-applies: one that is over is not sent again */
     preset::Fields shared;
-    std::set<uint64_t> muted;
+    std::set<uint64_t> muted, had; /* had: the players here at the last send of everything */
     Force force;
     std::deque<std::pair<uint64_t, std::string>> urgent, bulk;
     size_t bulkTotal = 0;
@@ -121,6 +125,9 @@ private:
     void Say(const Line& line) { note = line.shown; notes++; Remember(line.shown); Log(line.logged); }
     Line About(uint64_t peer, const std::string& what) const { return Line(NameOf(peer), IdOf(peer)) + what; }
     std::string ForceId() const;
+    std::string CannotSend(const preset::Fields& fields) const;
+    void Keep(const OfferPtr& offer);
+    void EveryoneHas();
     std::string Waiting() const;
     void Leave();
     void Expire();

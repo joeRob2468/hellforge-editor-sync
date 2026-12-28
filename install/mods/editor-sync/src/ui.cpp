@@ -95,15 +95,22 @@ bool Ui::Check(float x, float y, bool on, bool some)
     return Clicked(x - 6, y - 6, 28, 28);
 }
 
+static void EraseLast(std::string* text)
+{
+    while (!text->empty() && ((unsigned char)text->back() & 0xC0) == 0x80) text->pop_back();
+    if (!text->empty()) text->pop_back();
+}
+
 void Ui::Type(Entry& entry, float x, float y, float w, const char* hint, size_t most)
 {
     if (in->pressed & HF_MOUSE_LEFT) entry.focus = Over(x, y, w, BUTTON);
     for (uint32_t i = 0; entry.focus && i < in->key_count && i < 16; i++)
     {
-        char c = CharOf(in->keys[i]);
+        std::string typed = textOf ? textOf(in->keys[i]) : std::string(1, CharOf(in->keys[i]));
+        bool control = typed.empty() || (unsigned char)typed[0] < 0x20;
         if (in->keys[i] == KEY_RETURN) entry.focus = false;
-        else if (in->keys[i] == KEY_BACK && !entry.text.empty()) entry.text.pop_back();
-        else if (c != '\0' && entry.text.size() < most) entry.text += c;
+        else if (in->keys[i] == KEY_BACK) EraseLast(&entry.text);
+        else if (!control && entry.text.size() + typed.size() <= most) entry.text += typed;
     }
     Box(x, y, w, BUTTON, theme.header, entry.focus ? theme.gold : theme.line);
     bool empty = entry.text.empty();

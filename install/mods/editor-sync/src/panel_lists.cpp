@@ -23,7 +23,7 @@ static std::string Lower(std::string s)
 /* What was typed, in the label as it reads: "ar-23 damage" finds "AR-23 Liberator · Damage", every word on its own. */
 bool Panel::Matches(const std::string& label) const
 {
-    std::string in = Lower(label), words = search.text;
+    std::string in = Lower(label), words = Lower(search.text);
     for (size_t at = 0; at < words.size();)
     {
         size_t end = std::min(words.find(' ', at), words.size());
@@ -218,7 +218,9 @@ void Panel::DrawPreview()
 {
     const lobby::Force& f = lobby.Current();
     ui.Title(EDGE, HEAD + 30, "What " + f.offer->name + "'s settings would change for you", 18, ui.theme.text);
-    ui.Text(EDGE, HEAD + 54, std::to_string(preview.same) + " are the same already. Nothing has changed yet.", SMALL, ui.theme.faint);
+    std::string gap = Gap();
+    if (!gap.empty()) ui.Cell(EDGE, HEAD + 54, W - 2 * EDGE - 340, gap, ui.theme.error, SMALL);
+    else ui.Text(EDGE, HEAD + 54, std::to_string(preview.same) + " are the same already. Nothing has changed yet.", SMALL, ui.theme.faint);
     DrawSearch(HEAD + 24);
     if (!arranged) ArrangePlan(preview);
     const float top = HEAD + 76, foot = H - FOOT - 50;
@@ -230,9 +232,8 @@ void Panel::DrawPreview()
         [this](int row, float y) { DrawPlanRow(preview.rows[(size_t)row], y, false); });
     if (ui.Button(EDGE, foot, 108, "BACK")) { Go(View::Lobby); return; }
     if (f.own == lobby::Vote::Yes) { ui.Text(W - EDGE, foot + 17, "You agreed. Waiting for the others.", LABEL, ui.theme.ok, HF_ALIGN_RIGHT); return; }
-    bool backedUp = mine.fresh || staleOk;
     if (ui.Button(W - EDGE - 352, foot, 140, "REFUSE", Style::Danger)) { Log("REFUSE pressed"); lobby.Answer(false); return; }
-    if (ui.Button(W - EDGE - 200, foot, 200, backedUp ? "AGREE" : "AGREE, NO BACKUP", backedUp ? Style::Primary : Style::Danger)) Agree();
+    if (AgreeButton(W - EDGE - 200, foot)) Agree();
 }
 
 /* ---- choosing what to send ---- */

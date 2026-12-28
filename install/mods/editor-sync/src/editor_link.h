@@ -12,7 +12,7 @@ struct HfEditorApi;
 
 namespace editor_link
 {
-enum What : uint32_t { CHANGES = 1, APPLY_OVER = 2, APPLY_INSTEAD = 3 };
+enum What : uint32_t { CHANGES = 1, APPLY_OVER = 2, APPLY_INSTEAD = 3, APPLY_OFTEN = 4 /* over, with one backup for all in a row */ };
 enum class Tone { Click, Back, Apply, Error };
 /* ok: text is the answer (the changes as a preset, or what was applied); else why not. */
 using Then = std::function<void(bool ok, const std::string& text)>;

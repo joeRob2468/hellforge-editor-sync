@@ -39,7 +39,9 @@ struct Desk : editor_link::Link
     Fields saved;
     std::string stuck;                 /* a key it does not take */
     uint32_t number = 1;
-    int over = 0, instead = 0, reads = 0, press = 0;
+    std::vector<std::string> leftOut; /* changes a preset cannot hold */
+    std::string backup;                /* what the last apply called its backup */
+    int often = 0, over = 0, instead = 0, reads = 0, press = 0;
     std::vector<std::function<void()>> queue;
     editor_link::Bar bar;
     std::vector<editor_link::Tone> tones;
@@ -52,15 +54,24 @@ struct Desk : editor_link::Link
     bool ShowBar(const editor_link::Bar& b, int* pressed) override { bar = b; *pressed = press; press = 0; return f8; }
     void Poll(uint64_t) override { auto now = std::move(queue); queue.clear(); for (auto& f : now) f(); }
     void Set(const char* key, const char* value) { saved[key] = {value, saved.count(key) ? saved[key].label : std::string("Gun \xC2\xB7 ") + key}; number++; }
+    std::string WithLeftOut() const
+    {
+        std::string text = preset::Write("x", saved), list;
+        for (auto& label : leftOut) list += (list.empty() ? "\"" : ", \"") + label + "\"";
+        return text.insert(1, "\"left_out\": [" + list + "],");
+    }
     void Ask(editor_link::What what, const std::string& text, editor_link::Then then) override
     {
         queue.push_back([=] {
-            if (what == editor_link::CHANGES) { reads++; then(true, preset::Write("x", saved)); return; }
+            if (what == editor_link::CHANGES) { reads++; then(true, WithLeftOut()); return; }
             if (refuse) { then(false, "nope"); return; }
             preset::Preset p;
             std::string error;
             preset::Read(text, &p, &error);
-            if (what == editor_link::APPLY_INSTEAD) { instead++; saved.clear(); } else over++;
+            if (what == editor_link::APPLY_INSTEAD) { instead++; saved.clear(); leftOut.clear(); } else over++;
+            often += what == editor_link::APPLY_OFTEN;
+            size_t name = text.find("\"backup_name\": \"");
+            backup = name == std::string::npos ? "" : text.substr(name + 16, text.find('"', name + 16) - name - 16);
             size_t at = text.find("\"reset\": ["), end = at == std::string::npos ? at : text.find(']', at);
             for (auto it = saved.begin(); it != saved.end();)
                 if (at != std::string::npos && text.substr(at, end - at).find("\"" + it->first + "\"") != std::string::npos) it = saved.erase(it); else ++it;
@@ -323,6 +334,38 @@ static void TestForce()
     Check(Logged(b, "panel: did not take: 5 (is -1, not 1)"), "a field that did not take is named in the log");
 }
 
+/* Changes no preset can hold: said before a yes, on the panel and in F8. */
+static void TestGap()
+{
+    World w(2);
+    Player &a = w[0], &b = w[1];
+    a.desk.Set("5", "1"); b.desk.Set("5", "3");
+    b.desk.leftOut = {"Bile Titan \xC2\xB7 Family", "Patrol \xC2\xB7 Size"};
+    b.desk.number++;
+    w.Look(1);
+    Check(Saw("2 more changes can't be sent or backed up") && Logged(b, "2 changes cannot be sent or backed up: Bile Titan"), "they are counted on the panel and named in the log");
+    a.lobby.AskForce(a.desk.saved);
+    w.Run(2);
+    w.Look(1);
+    Check(Saw("gone for good: Bile Titan") && Saw("AGREE"), "the vote names them");
+    w.Click(1, "AGREE");
+    w.Run(8);
+    Check(b.desk.instead == 0 && a.lobby.Current().phase == lobby::Phase::Voting, "the first press only warns");
+    w.Look(1);
+    Check(w.Click(1, "AGREE AND LOSE 2"), "the button says so");
+    w.Run(8);
+    Check(b.desk.instead == 1 && b.desk.backup == "Before a force-apply", "the second one agrees");
+    a.lobby.StopForce();
+    w.Close(1);
+    b.desk.leftOut = {"Patrol \xC2\xB7 Size"};
+    b.desk.number++;
+    b.desk.f8 = true;
+    w.Run(10);
+    a.lobby.AskForce(a.desk.saved);
+    w.Run(2);
+    Check(b.desk.bar.text.find("You would lose 1 change, 1 for good (no backup). Kay-Steam asks") == 0, "and F8 says it too");
+}
+
 static void TestInEditor()
 {
     World w(2);
@@ -378,6 +421,7 @@ static void TestAuto()
     w.Click(1, "AUTO-MERGE: OFF");
     w.Run(2);
     Check(b.desk.over == 1 && b.desk.saved["1"].value == "1" && b.desk.saved["2"].value == "9", "AUTO-MERGE takes what does not conflict, and leaves what does");
+    Check(b.desk.often == 1 && b.desk.backup == "Before AUTO-MERGE", "with one named backup for all in a row");
     Check(b.lobby.Offers().size() == 1, "the conflict waits for a review");
     w.Click(1, "REVIEW");
     w.Click(1, "CONFLICTS: ALL MINE");
@@ -406,6 +450,47 @@ static void TestAuto()
     both[1].desk.Set("c", "1");
     both.Run(8);
     Check(!both[0].desk.saved.count("c"), "a muted player's changes do not merge");
+}
+
+/* AUTO-SEND brings one who comes later up to date, and then is quiet. */
+static void TestLate()
+{
+    World w(3);
+    Player &a = w[0], &c = w[2];
+    std::unique_ptr<Player> away = std::move(w.players[2]);
+    w.players.pop_back();
+    a.desk.Set("1", "1");
+    w.Run(20);
+    w.Click(0, "AUTO-SEND: OFF");
+    w.Run(4);
+    Check(a.lobby.Peers().size() == 1 && w[1].lobby.Offers().size() == 1, "sent to who is here");
+    int reads = a.desk.reads;
+    w.players.push_back(std::move(away));
+    w.Run(8);
+    Check(c.lobby.Offers().size() == 1 && c.lobby.Offers().at(1)->fields.size() == 1, "one who came later has it too");
+    size_t lines = a.log.size();
+    w.Run(30);
+    Check(a.log.size() == lines && a.desk.reads <= reads + 2, "once, and then it is quiet");
+}
+
+/* A note as another keyboard types it. */
+static void TestTyping()
+{
+    World w(2);
+    w[0].desk.Set("1", "1");
+    w.Click(0, "Add a note");
+    w.Type(0, "AB");
+    Check(Saw("ab"), "without a layout: plain letters");
+    w[0].panel.TypeWith([](uint32_t key) { return key == 'A' ? std::string("\xC3\x89") : key == 'B' ? std::string("Q!") : key == 'C' ? std::string("\x03") : std::string(); });
+    w.Type(0, "ABCA");
+    Check(Saw("ab\xC3\x89Q!\xC3\x89"), "with one: capitals, signs and accents, no control characters");
+    w.Type(0, "\b\b");
+    Check(Saw("ab\xC3\x89Q") && !Saw("ab\xC3\x89Q!"), "Backspace takes whole characters");
+    w.Type(0, std::string(90, 'A'));
+    w.Click(0, "SEND ALL");
+    w.Run(2);
+    const std::string note = w[1].lobby.Offers().begin()->second->note;
+    Check(note.size() <= wire::MAX_NOTE && note.compare(0, 5, "ab\xC3\x89Q") == 0, "it arrives, cut between characters");
 }
 
 static void TestByHand()
@@ -501,7 +586,10 @@ int main()
     TestReset();
     TestChoose();
     TestForce();
+    TestGap();
     TestInEditor();
+    TestLate();
+    TestTyping();
     TestAuto();
     TestByHand();
     TestLists();

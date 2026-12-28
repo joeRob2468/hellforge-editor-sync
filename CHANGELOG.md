@@ -2,6 +2,17 @@
 
 What changed in each version of Editor Sync, newest first. None is released yet.
 
+## 0.3.0
+
+Plays together with 0.2.0. It needs the editor that comes with it.
+
+- Changes that can't be sent or backed up are counted in F7. Before a force-apply resets them you are told which, and
+  AGREE has to be pressed twice.
+- AUTO-SEND also brings a player who joins later up to date.
+- Backups in PRESETS are named after what came next, such as `Before a merge`.
+- A row of auto-merges keeps one backup, so it no longer pushes out the others. Two backups in a row are never the same.
+- Notes and searches take capitals, signs and accents, as your keyboard layout types them.
+
 ## 0.2.0
 
 Does not talk to 0.1: everyone in a lobby needs 0.2.0.

@@ -92,6 +92,7 @@ void Lobby::Leave()
     sent.clear();
     shared.clear();
     muted.clear();
+    had.clear();
     stuckSince = 0;
 }
 
@@ -122,6 +123,7 @@ void Lobby::Expire()
         inbox.Drop(id, "its sender left");
         Log(IdOf(id) + " is gone: not heard from for " + std::to_string(GONE_AFTER / 1000) + " seconds");
         it = peers.erase(it);
+        had.erase(id);
         if (force.phase == Phase::Voting && (owner || force.votes.count(id))) EndForce(gone, force.mine);
     }
 }
@@ -161,7 +163,7 @@ void Lobby::Upload(const OfferPtr& offer, bool isForce, uint64_t to)
     begin += (char)((isForce ? FORCE : 0) | (offer->part ? PART : 0));
     Put32(begin, (uint32_t)data.size());
     Put32(begin, Hash(data));
-    Log(Named(offer->id, isForce) + (to == EVERYONE ? "" : " again to " + IdOf(to)) + " going out: " + std::to_string(offer->fields.size()) + " fields, " + Size(data.size(), Hash(data)));
+    Log(Named(offer->id, isForce) + (to == EVERYONE ? "" : " to " + IdOf(to)) + " going out: " + std::to_string(offer->fields.size()) + " fields, " + Size(data.size(), Hash(data)));
     if (bulk.empty()) bulkTotal = 0;
     size_t before = bulk.size();
     bulk.emplace_back(to, begin + offer->note);
@@ -173,9 +175,24 @@ void Lobby::Upload(const OfferPtr& offer, bool isForce, uint64_t to)
     }
     bulkTotal += bulk.size() - before;
     if (to != EVERYONE) return;
+    Keep(offer);
+    if (isForce) return;
+    Lay(*offer, &shared);
+    if (!offer->part) EveryoneHas();
+}
+
+void Lobby::Keep(const OfferPtr& offer)
+{
     sent[offer->id] = offer;
     if (sent.size() > SENT_KEPT) sent.erase(sent.begin());
-    if (!isForce) Lay(*offer, &shared);
+}
+
+void Lobby::EveryoneHas() { for (auto& p : peers) had.insert(p.first); }
+
+uint64_t Lobby::Behind() const
+{
+    if (!shared.empty()) for (auto& p : peers) if (!had.count(p.first)) return p.first;
+    return 0;
 }
 
 /* A player missed a piece of a send: it goes out to them once more. */
@@ -196,12 +213,30 @@ static std::string Refusal(const preset::Fields& fields)
     return "";
 }
 
-std::string Lobby::SendChanges(const preset::Fields& fields, bool part, const std::string& note)
+std::string Lobby::CannotSend(const preset::Fields& fields) const
 {
     if (!in || peers.empty()) return "Nobody else is here";
     if (!bulk.empty()) return "Still sending the last one";
     if (force.phase != Phase::None) return "A force-apply is under way";
-    std::string why = Refusal(fields);
+    return Refusal(fields);
+}
+
+std::string Lobby::CatchUp(uint64_t peer, const preset::Fields& fields)
+{
+    if (fields.empty()) { had.insert(peer); return ""; }
+    std::string why = CannotSend(fields);
+    if (!why.empty()) return why;
+    OfferPtr offer = std::make_shared<Offer>(Offer{nextId++, 0, name, fields, false, ""});
+    had.insert(peer);
+    Keep(offer);
+    Upload(offer, false, peer);
+    Say(About(peer, " came later, so they get your changes too"));
+    return "";
+}
+
+std::string Lobby::SendChanges(const preset::Fields& fields, bool part, const std::string& note)
+{
+    std::string why = CannotSend(fields);
     if (!why.empty()) return why;
     Upload(std::make_shared<Offer>(Offer{nextId++, 0, name, fields, part, preset::Clean(note, MAX_NOTE)}), false);
     return "";
@@ -209,10 +244,7 @@ std::string Lobby::SendChanges(const preset::Fields& fields, bool part, const st
 
 std::string Lobby::AskForce(const preset::Fields& fields)
 {
-    if (!in || peers.empty()) return "Nobody else is here";
-    if (!bulk.empty()) return "Still sending the last one";
-    if (force.phase != Phase::None) return "A force-apply is under way";
-    std::string why = Refusal(fields);
+    std::string why = CannotSend(fields);
     if (!why.empty()) return why;
     force = Force();
     force.phase = Phase::Voting;
@@ -252,6 +284,7 @@ void Lobby::ForceTick()
     urgent.emplace_back(EVERYONE, Head(GO, force.offer->id));
     force.phase = Phase::Apply;
     shared = force.offer->fields;
+    EveryoneHas();
     for (auto& v : force.votes) force.done[v.first] = false;
     Say({"Everyone agreed", ForceId() + " goes ahead: everyone agreed, " + std::to_string(force.votes.size()) + " asked"});
 }
@@ -277,6 +310,7 @@ void Lobby::ForceApplied()
 {
     if (force.phase != Phase::Apply || force.mine) return;
     bases[force.offer->from] = shared = force.offer->fields;
+    EveryoneHas();
     urgent.emplace_back(force.offer->from, Head(DONE, force.offer->id));
     Line done("Done: you now play with the shared settings", ForceId() + " is applied here");
     force = Force();

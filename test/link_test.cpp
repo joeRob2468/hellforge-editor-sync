@@ -68,6 +68,8 @@ int main()
         Check(Lines("reading the changes") == 1, "the same result twice is logged once");
         g_reply = "{\"applied\": 3}";
         Check(Go(link, APPLY_OVER, &text) && g_asked == (HF_EDITOR_MERGE | HF_EDITOR_REPORT) && Lines("applying over the changes: done, {") == 1, "an apply asks for a report, and it is logged");
+        Go(link, APPLY_OFTEN, &text);
+        Check(g_asked == (HF_EDITOR_MERGE | HF_EDITOR_REPORT | HF_EDITOR_ONE_BACKUP), "one that comes often asks for one backup");
         g_state = HF_EDITOR_REFUSED;
         g_reply = "read-only";
         Check(!Go(link, APPLY_INSTEAD, &text) && text == "read-only", "a refusal comes with its reason");
@@ -83,6 +85,8 @@ int main()
         link.Start(nullptr, log);
         Check(link.Found() && !link.CanReset() && !link.Changes(&number) && link.Look().scale == 1, "an older API: only what it has is used");
         Check(Go(link, APPLY_OVER, &text) && g_asked == HF_EDITOR_MERGE, "and it is asked without the flags it does not know");
+        Go(link, APPLY_OFTEN, &text);
+        Check(g_asked == HF_EDITOR_MERGE, "not for one backup either");
     }
     printf("%d bad\n", g_failed);
     return g_failed;

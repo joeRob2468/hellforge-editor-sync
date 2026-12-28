@@ -65,6 +65,14 @@ static void TestPreset()
     Check(preset::Clean("a\nb\xFF" "c\xC2\xB7", 5) == "a?b?c", "text from others is cleaned and cut between characters");
 }
 
+static void TestForTheEditor()
+{
+    preset::Preset p;
+    std::string error, text = preset::Write("n", F({{"a", "1"}}), {"b"}, "Before \"x\"");
+    Check(text.find("\"backup_name\": \"Before \\\"x\\\"\"") != std::string::npos && preset::Read(text, &p, &error) && p.fields.size() == 1 && p.leftOut.empty(), "a backup's name is written");
+    Check(preset::Read("{\"format\":\"hd2r-editor-preset\",\"left_out\":[\"Bile Titan\",7],\"fields\":[]}", &p, &error) && p.leftOut.size() == 2 && p.leftOut[0] == "Bile Titan", "what a preset cannot hold is read");
+}
+
 static void TestMerge()
 {
     Fields base = F({{"both", "1"}, {"iChanged", "1"}, {"theyChanged", "1"}, {"gone", "1"}, {"reset", "1"}, {"agree", "1"}});
@@ -323,6 +331,36 @@ static void TestParts()
     Check(merge::GroupOf("AR-23 \xC2\xB7 Damage") == "AR-23" && merge::RestOf("AR-23 \xC2\xB7 Damage") == "Damage" && merge::GroupOf("x") == "Other", "a label's item and field");
 }
 
+/* One who comes after a send of everything gets it alone, and once. */
+static void TestLate()
+{
+    Net net(3);
+    net[2].Tick(net.now, false);
+    net.nodes[2]->in = false;
+    net.Run(1);
+    Fields all = F({{"a", "1"}, {"b", "2"}});
+    net[0].SendChanges(all);
+    net.Run(2);
+    Check(net[0].Behind() == 0, "everyone here has it");
+    net[0].SendChanges(F({{"c", "2"}}), true);
+    net.Run(1);
+    net.nodes[2]->in = true;
+    net.Run(2);
+    Check(net[0].Behind() == 3 && net[1].Behind() == 0, "one came later; a player who sent nothing owes nothing");
+    size_t before = net[1].History().size();
+    Check(net[0].CatchUp(3, all).empty() && net[0].Behind() == 0, "they are caught up");
+    net.Run(2);
+    Check(net[2].Offers().count(1) == 1 && net[2].Offers().at(1)->fields.size() == 2 && net[1].History().size() == before, "it reaches them, and nobody else");
+    net[2].Merged(net[2].Offers().at(1));
+    net.Run(1);
+    Check(net[0].Base(3).size() == 2, "their merge of it counts");
+    net.nodes[2]->in = false;
+    net.Run(20);
+    net.nodes[2]->in = true;
+    net.Run(2);
+    Check(net[0].Behind() == 3, "gone and back: behind again");
+}
+
 static void TestVersions()
 {
     Net net(2);
@@ -373,7 +411,7 @@ static void TestTransferLog()
     net[0].SendChanges(big);
     net.Run(30);
     net.loses = nullptr;
-    Check(net.Logged(0, "send 5 again to player 2 going out") == 2 && net.Logged(0, "missed a piece of 5: not sent again") == 1, "a piece that is always lost is not sent for ever");
+    Check(net.Logged(0, "send 5 to player 2 going out") == 2 && net.Logged(0, "missed a piece of 5: not sent again") == 1, "a piece that is always lost is not sent for ever");
 
     auto begin = [&](char id, uint32_t bytes, char hash) {
         std::string m = {'E', 'S', 2, BEGIN, id, 0, 0, 0, 0};
@@ -488,12 +526,14 @@ static void TestVersion()
 int main()
 {
     TestPreset();
+    TestForTheEditor();
     TestMerge();
     TestOffers();
     TestForce();
     TestSends();
     TestMute();
     TestParts();
+    TestLate();
     TestVersions();
     TestTransferLog();
     TestVoteLog();

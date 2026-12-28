@@ -12,6 +12,7 @@ struct Mine
     bool fresh = false;  /* and nothing was saved since (or there is nothing saved at all) */
     std::string name, error;
     preset::Fields fields;
+    std::vector<std::string> leftOut; /* live only: changes that can be neither sent nor backed up */
 };
 
 /* editorFolder: the editor's own folder in mods/ (UTF-8). */

@@ -38,6 +38,21 @@ struct Hold
     Hold& operator=(const Hold&) = delete;
 };
 
+/* What a key types in the player's own layout. The overlay names keys only, so the held ones are asked of Windows. */
+static std::string TextOf(uint32_t key)
+{
+    BYTE held[256] = {};
+    for (int k : {VK_SHIFT, VK_CONTROL, VK_MENU}) held[k] = GetAsyncKeyState(k) & 0x8000 ? 0x80 : 0;
+    held[VK_CAPITAL] = (BYTE)(GetKeyState(VK_CAPITAL) & 1);
+    HKL layout = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), nullptr));
+    constexpr UINT LEAVE_STATE = 4; /* a dead key pressed here does not change the game's next one */
+    wchar_t wide[8];
+    int n = ToUnicodeEx(key, MapVirtualKeyExW(key, MAPVK_VK_TO_VSC, layout), held, wide, 8, LEAVE_STATE, layout);
+    char text[32];
+    int bytes = n > 0 ? WideCharToMultiByte(CP_UTF8, 0, wide, n, text, sizeof text, nullptr, nullptr) : 0;
+    return std::string(text, (size_t)bytes);
+}
+
 /* The caller holds the lock. */
 static void Log(const std::string& line) { g_lines.push_back(line); }
 
@@ -154,6 +169,7 @@ extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
     g_lobby.send = [](uint64_t to, const std::string& data) { return g_hf->send(g_mod, to, data.data(), (uint32_t)data.size()) == 0; };
     g_lobby.log = Log;
     g_ui.log = Log;
+    g_ui.TypeWith(TextOf);
     if (hf->on(mod, HF_EVENT_ENTITIES_READY, Ready, nullptr) != 0) return 1;
     if (!hf->subscribe(mod, HF_ON_MESSAGE, Message, nullptr, 0) || !hf->on_game_thread(mod, Tick, nullptr)) return 1;
     HfScreen panel = {sizeof panel, "Editor Sync", VK_F7, HF_SCREEN_MODAL, nullptr, DrawPanel, PanelOpened, nullptr};
