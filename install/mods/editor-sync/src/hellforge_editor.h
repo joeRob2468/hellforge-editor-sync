@@ -10,7 +10,7 @@
  * REPORT: a DONE request's answer is JSON, each key of the preset either applied or left:
  *     {"applied": 12, "reset": 1, "left": [{"key": "...", "why": "..."}]}
  * reset counts the keys set back to default. */
-enum { HF_EDITOR_READ = 1,     /* the saved changes; the answer is a preset, and "left_out" in it names those a preset cannot hold */
+enum { HF_EDITOR_READ = 1,     /* the saved changes; the answer is a preset, and "left_out" in it names those without a value a preset can hold */
     HF_EDITOR_MERGE = 2,       /* the preset in text applied over the saved changes, and saved */
     HF_EDITOR_REPLACE = 3,     /* the same, every other saved change back to its default */
     HF_EDITOR_REPORT = 0x200u };

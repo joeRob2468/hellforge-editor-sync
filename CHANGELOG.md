@@ -2,6 +2,13 @@
 
 What changed in each version of Editor Sync, newest first. 0.6.5 is the first public one, a pre-release.
 
+## 0.6.6
+
+It needs the editor that comes with it.
+
+- Nearly every F8 change can be sent now, also those F8 could not export: some weapons' projectiles, enemy families, patrols
+  and thousands of others. F8's own EXPORT and IMPORT keep them too.
+
 ## 0.6.5
 
 - HISTORY has an UNDO on each merge and each use of another player's settings, in any order. Later changes stay.

@@ -124,6 +124,7 @@ One refusal, a player joining or leaving, or 3 minutes without an answer stops i
 ## Limits
 
 - Only players with Editor Sync are asked by MAKE EVERYONE USE MINE. Others keep their own settings.
-- Changes the editor cannot export are not sent. Another player's settings reset them too, and
-  UNDO cannot bring them back.
+- With HellForge's own editor, some changes are not sent or taken, such as some weapons' projectiles and the enemy families.
+- With the download's editor that is rare: F8 has no name for a few choices. F7 tells you before another player's settings
+  reset one, as UNDO cannot bring it back.
 - Some fields take effect at the next respawn or mission, as with APPLY.
