@@ -1,0 +1,4 @@
+# Zig 0.17.0, when it is not on the PATH
+/tools
+# the modified F8 editor that build-editor.sh makes
+/install/app/

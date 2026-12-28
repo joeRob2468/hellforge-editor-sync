@@ -7,16 +7,27 @@ A HellForge mod that shares F8 editor changes in a co-op lobby. How to install a
 
 | Path | What it is |
 |---|---|
-| `install/` | What players get. Zip the two folders inside it. |
+| `install/` | What players get: see "Make a release" |
 | `install/mods/editor-sync/` | The mod: manifest, player guide and sources. HellForge builds it on each PC. |
-| `install/app/bundled-mods/hellforge-editor/` | The built F8 editor with the API the mod uses. Its sources are in `../native/editor`. |
+| `install/app/` | The built F8 editor with the API the mod uses. `build-editor.sh` makes it; it is not in git. |
+| `sdk/` | HellForge's mod SDK headers, to build without a HellForge checkout |
 | `test/` | Tests of the merge, the lobby, the preset reader, the panel and the editor link. They need no game. |
 | `test.sh` | Runs every check at once |
 | `CHANGELOG.md` | What changed in each version |
-| `build-editor.sh` | Builds and tests the modified editor on WSL, and puts it in `install/app` |
-| `AGENTS.md` | Status, rules, decisions and every build and test command |
+| `build-editor.sh` | Builds and tests the modified editor from a HellForge checkout, and puts it in `install/app` |
 
-This folder is its own git repository. The HellForge one ignores it, so none of it ends up in a pull request.
+## Build and test
+
+Needs Linux or WSL, a C++17 compiler (`c++`) with its sanitizers, and [Zig](https://ziglang.org/download/) 0.17.0, on the
+PATH or named by `ZIG`. The game and HellForge are not needed.
+
+```bash
+./test.sh                              # the mod: its tests, and the build with the flags HellForge uses
+./test.sh all <HellForge checkout>     # and the modified editor
+```
+
+The modified editor is a fork of HellForge's, so its sources are not here. The checkout must be on the branch with the editor
+API, with Zig in `tools/zig-linux` and Dear ImGui 1.91.9b in `tools/imgui/imgui-1.91.9b`.
 
 ## The sources
 
@@ -33,7 +44,7 @@ This folder is its own git repository. The HellForge one ignores it, so none of 
 | `symbols` | The arrows in the footer, from the Windows font F8 has them from |
 | `files` | The way without the API: reads EXPORT files, writes presets to IMPORT |
 | `version.h` | The version the log starts with |
-| `hellforge_editor.h` | A copy of `../native/mod-sdk/hellforge_editor.h`. HellForge 0.5.0 does not ship it. |
+| `hellforge_editor.h` | The editor API's header, a copy from the fork of HellForge. HellForge 0.5.0 does not ship it. |
 
 ## How it works
 
@@ -59,8 +70,8 @@ This folder is its own git repository. The HellForge one ignores it, so none of 
 1. Edit the sources and run `./test.sh`. It says ok for each check, or shows what failed.
 2. Raise `version` in the manifest and in `src/version.h`; a test compares them. When their messages differ, old and new copies
    cannot play together: raise `coopLevel` too, and `PROTOCOL` in `src/wire.h`.
-3. If `native/mod-sdk/hellforge_editor.h` changed, copy it over the one in the mod's `src`.
-4. If the editor changed, run `./test.sh all`. It also builds and tests the editor, and puts it in `install/app`.
+3. If the editor API changed, copy the fork's `native/mod-sdk/hellforge_editor.h` over the one in the mod's `src`.
+4. If the editor changed, run `./test.sh all <HellForge checkout>`. It also puts the new editor in `install/app`.
 5. Add a line to `CHANGELOG.md`.
 
 ## The log
@@ -73,3 +84,14 @@ The mod's log is `mod-hd2sync.editor-sync.log`, beside HellForge's `modloader.lo
   screen and one for the log.
 - It holds events, not frames. The editor's changes are read every few seconds, so a read is logged only when its result
   differs from the last.
+
+## Make a release
+
+1. Run `./test.sh all <HellForge checkout>`. All must say ok.
+2. Zip the `app` and `mods` folders inside `install/`, with the checkout's `LICENSE` and `LICENSE-EXCEPTION` beside them.
+3. Publish the exact editor sources the DLL was built from, and link them beside the download: the editor is under the GPL.
+
+## Licence
+
+The mod is under the [MIT License](LICENSE), and the headers in `sdk/` under [MIT No Attribution](sdk/LICENSE-SDK). The
+modified F8 editor in a release is part of HellForge, under the GNU General Public License, version 3.

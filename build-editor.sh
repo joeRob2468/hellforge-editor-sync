@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Builds the modified F8 editor from ../native/editor on WSL or Linux into install/app, and on WSL runs its test.
-# It does what scripts/Build-Editor.ps1 does on Windows. It deletes nothing: objects go to artifacts/editor-wsl.
-# Needs tools/zig-linux (Zig 0.17.0; or set ZIG) and tools/imgui/imgui-1.91.9b (the version Build-Editor.ps1 pins).
+# Builds the modified F8 editor on WSL or Linux into install/app, and on WSL runs its test:
+#     ./build-editor.sh <HellForge checkout, on the branch with the editor API>
+# It does what scripts/Build-Editor.ps1 does on Windows. It deletes nothing: objects go to the checkout's artifacts/editor-wsl.
+# Needs, in the checkout, tools/zig-linux (Zig 0.17.0; or set ZIG) and tools/imgui/imgui-1.91.9b (the version Build-Editor.ps1 pins).
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-project="$(dirname "$here")"
+project="$(cd "${1:?Name the HellForge checkout: ./build-editor.sh <path>}" && pwd)"
+[ -f "$project/native/editor/app_link.cpp" ] || { echo "$project has no editor API: check out its branch" >&2; exit 1; }
 zig="${ZIG:-$project/tools/zig-linux/zig}"
 imgui="$project/tools/imgui/imgui-1.91.9b"
 out="$project/artifacts/editor-wsl/$(date +%Y%m%d-%H%M%S)"
@@ -44,5 +46,6 @@ if command -v wslpath > /dev/null; then
 else
   echo "Not on WSL: link_test was not run."
 fi
+mkdir -p "$here/install/app/bundled-mods/hellforge-editor"
 cp "$out/hellforge_editor.dll" "$here/install/app/bundled-mods/hellforge-editor/hellforge_editor.dll"
 echo "Built and copied into install/app."
