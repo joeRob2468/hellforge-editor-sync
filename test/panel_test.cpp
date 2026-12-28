@@ -48,13 +48,10 @@ struct Desk : editor_link::Link
     int over = 0, instead = 0, reads = 0, press = 0;
     std::vector<std::function<void()>> queue;
     editor_link::Bar bar;
-    std::vector<editor_link::Tone> tones;
 
     bool Found() override { return found; }
     bool CanReset() override { return found && newer; }
     bool Changes(uint32_t* out) override { *out = number; return found && newer; }
-    editor_link::Theme Look() override { return {}; }
-    void Sound(editor_link::Tone tone) override { tones.push_back(tone); }
     bool ShowBar(const editor_link::Bar& b, int* pressed) override { bar = b; *pressed = press; press = 0; return f8; }
     void Poll(uint64_t) override { auto now = std::move(queue); queue.clear(); for (auto& f : now) f(); }
     void Set(const char* key, const char* value) { saved[key] = {value, saved.count(key) ? saved[key].label : std::string("Gun \xC2\xB7 ") + key}; number++; }
@@ -652,10 +649,8 @@ static void TestWindow()
     w.Click(1, "ANSWER NEEDED");
     Check(Saw("wants everyone to use their settings") && !Saw("ANSWER NEEDED"), "and leads to it");
     Check(!b.panel.TakeClose(), "still open");
-    b.desk.tones.clear();
     w.Click(1, "\xC3\x97");
     Check(b.panel.TakeClose() && !b.panel.TakeClose(), "the X closes it, once");
-    Check(b.desk.tones.size() == 1 && b.desk.tones[0] == editor_link::Tone::Back, "with the editor's sound for it");
 }
 
 /* F8's keys. */

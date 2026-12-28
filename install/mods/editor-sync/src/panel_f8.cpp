@@ -102,8 +102,8 @@ void Panel::DrawNotice(const HfDraw& d)
     else if (r.about == About::Flash) text = flash;
     else if (r.about == About::Offer) text = r.offer->name + " sent editor changes" + key + "to review";
     if (text.empty()) return;
-    editor_link::Theme look = link.Look();
-    float size = 17 * look.scale, h = 42 * look.scale;
+    const ui::Theme look;
+    const float size = 17, h = 42;
     float w = d.text_width(text.c_str(), size, HF_FACE_BODY) + 48, x = (d.width - w) / 2;
     d.rect(x, 24, x + w, 24 + h, look.panelAlt, look.gold, 1);
     d.text(d.width / 2, 24 + h / 2, text.c_str(), size, HF_FACE_BODY, HF_ALIGN_CENTRE, look.text);

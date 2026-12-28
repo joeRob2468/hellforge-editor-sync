@@ -1,17 +1,20 @@
-/* The panel's widgets, drawn to look like the F8 editor's: its colours, text sizes, buttons and interface size. */
+/* The panel's widgets, drawn to look like the F8 editor's: its colours, text sizes and buttons. */
 #pragma once
 #include <algorithm>
 #include <functional>
 #include <string>
 #include <vector>
-#include "editor_link.h"
 #include "hellforge_mod.h"
 #include "symbols.h"
 
 namespace ui
 {
-using editor_link::Theme;
-using editor_link::Tone;
+/* The F8 editor's colours, 0xAABBGGRR. */
+struct Theme
+{
+    uint32_t panel = 0xF2201B18, panelAlt = 0xF426201D, header = 0xFA171311, line = 0x26FFFFFF, text = 0xFFDAE0E0, dim = 0xFFB6B0AC,
+        faint = 0xFF8C847E, inverse = 0xFF14100E, gold = 0xFF2CC7FF, hover = 0x0EFFFFFF, error = 0xFF5460FF, ok = 0xFF94D280, pending = 0xFF48A0F6;
+};
 
 constexpr float TITLE = 22, HEADING = 20, LABEL = 15, SMALL = 13, TINY = 12, ROW = 30, BUTTON = 34;
 constexpr uint32_t NONE = 0;
@@ -38,10 +41,8 @@ public:
     std::function<std::string(uint32_t key)> textOf; /* what a key types; left out, plain letters and digits */
     std::function<bool(uint32_t key)> held;          /* whether a key is down now; left out, never */
 
-    /* A panel of w x h units in the middle of the screen, at the editor's interface size where that fits. */
-    void Begin(const HfDraw& draw, const HfInput& input, const Theme& look, float w, float h, float dt);
-    /* The sound of what was pressed since the last call. */
-    bool TakeSound(Tone* tone);
+    /* A panel of w x h units in the middle of the screen, smaller where it does not fit. */
+    void Begin(const HfDraw& draw, const HfInput& input, float w, float h, float dt);
 
     float Text(float x, float y, const std::string& s, float size, uint32_t colour, uint32_t align = HF_ALIGN_LEFT, uint32_t face = HF_FACE_BODY);
     float Title(float x, float y, const std::string& s, float size, uint32_t colour, uint32_t align = HF_ALIGN_LEFT) { return Text(x, y, s, size, colour, align, HF_FACE_TITLE); }
@@ -53,7 +54,7 @@ public:
     void Cell(float x, float y, float w, const std::string& s, uint32_t colour, float size = LABEL);
     void Box(float x, float y, float w, float h, uint32_t fill, uint32_t outline = NONE);
     bool Over(float x, float y, float w, float h) const;
-    bool Clicked(float x, float y, float w, float h, Tone tone = Tone::Click);
+    bool Clicked(float x, float y, float w, float h);
     bool Button(float x, float y, float w, const std::string& label, Style style = Style::Normal, float h = BUTTON);
     /* A small choice: filled when it is the one chosen. */
     bool Pick(float x, float y, float w, const std::string& label, bool chosen, float h = 22);
@@ -72,7 +73,6 @@ public:
     /* Pressed since the last frame, or an arrow, page key or Backspace that repeats while it is held. */
     bool KeyPressed(uint32_t key) const { return std::find(keys.begin(), keys.end(), key) != keys.end(); }
     bool Control() const { return held && held(KEY_CONTROL); }
-    void Sounds(Tone tone) { sounded = true; sound = tone; }
     /* The wheel, the bar and, for a list without a selection, the keys of a list `total` units long shown in h. */
     void Scrolls(Scroll& scroll, float x, float y, float w, float h, float total, bool byKey = true);
 
@@ -84,8 +84,6 @@ private:
     std::vector<uint32_t> keys; /* this frame's */
     uint32_t repeating = 0;
     float repeatIn = 0;
-    bool sounded = false;
-    Tone sound = Tone::Click;
 
     /* The arrows as pictures, made anew at another size. */
     struct Arrow { symbols::Glyph glyph; HfImage* image = nullptr; };

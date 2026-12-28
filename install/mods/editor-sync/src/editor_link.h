@@ -13,20 +13,11 @@ struct HfEditorApi;
 namespace editor_link
 {
 enum What : uint32_t { CHANGES = 1, APPLY_OVER = 2, APPLY_INSTEAD = 3 };
-enum class Tone { Click, Back, Apply, Error };
 /* ok: text is the answer (the changes as a preset, or what was applied); else why not. */
 using Then = std::function<void(bool ok, const std::string& text)>;
 
 /* A request over the open F8 window, sent again every frame. id: another one is another request. */
 struct Bar { uint32_t id; std::string text, yes, no; bool yesClosesEditor; };
-
-/* The editor's look, 0xAABBGGRR; these are its colours for when it cannot be asked. */
-struct Theme
-{
-    float scale = 1;
-    uint32_t panel = 0xF2201B18, panelAlt = 0xF426201D, header = 0xFA171311, line = 0x26FFFFFF, text = 0xFFDAE0E0, dim = 0xFFB6B0AC,
-        faint = 0xFF8C847E, inverse = 0xFF14100E, gold = 0xFF2CC7FF, hover = 0x0EFFFFFF, error = 0xFF5460FF, ok = 0xFF94D280, pending = 0xFF48A0F6;
-};
 
 class Link
 {
@@ -42,8 +33,6 @@ public:
     virtual void Poll(uint64_t now) = 0;
     /* pressed 1 yes, 2 no. False when F8 is closed or has no API. */
     virtual bool ShowBar(const Bar& bar, int* pressed) = 0;
-    virtual Theme Look() = 0;
-    virtual void Sound(Tone tone) = 0;
 };
 
 class EditorLink : public Link
@@ -57,8 +46,6 @@ public:
     void Ask(What what, const std::string& text, Then then) override;
     void Poll(uint64_t now) override;
     bool ShowBar(const Bar& bar, int* pressed) override;
-    Theme Look() override;
-    void Sound(Tone tone) override;
 
 private:
     struct Request { What what; std::string text; Then then; uint32_t ticket; uint64_t asked; };

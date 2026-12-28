@@ -3,7 +3,6 @@
 
 namespace panel
 {
-using editor_link::Tone;
 using lobby::IdOf;
 using merge::State;
 
@@ -16,7 +15,6 @@ void Panel::Say(const Line& line, bool good, int step)
     messageAge = 0;
     lobby.Remember(line.shown, step);
     Log(line.logged);
-    link.Sound(good ? Tone::Apply : Tone::Error);
 }
 
 void Panel::Go(View to)

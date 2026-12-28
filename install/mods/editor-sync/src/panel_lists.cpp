@@ -99,7 +99,6 @@ bool Panel::MoveCursor(float h)
 bool Panel::RowKey(uint32_t key)
 {
     if (typing || search.focus || ui.Control() || cursor < 0 || cursor >= (int)items.size() || !ui.KeyPressed(key)) return false;
-    ui.Sounds(editor_link::Tone::Click);
     return true;
 }
 

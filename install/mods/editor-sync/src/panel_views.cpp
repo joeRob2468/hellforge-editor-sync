@@ -105,7 +105,6 @@ bool Panel::DrawArmed(float x)
 bool Panel::GoldKey()
 {
     if (typing || !ui.Control() || !ui.KeyPressed(ui::KEY_RETURN)) return false;
-    ui.Sounds(ui::Tone::Click);
     return true;
 }
 
@@ -258,7 +257,7 @@ void Panel::DrawOffers(float& y)
     for (auto& [from, sent] : lobby.Offers())
     {
         if (from == cursorFrom) { ui.Box(8, y + 2, W - 16, ROWS - 4, ui::Wash(ui.theme.gold, 34)); ui.Box(8, y + 2, 3, ROWS - 4, ui.theme.gold); }
-        if (from == cursorFrom && !ui.Control() && ui.KeyPressed(ui::KEY_RETURN)) { ui.Sounds(ui::Tone::Click); review = sent; }
+        if (from == cursorFrom && !ui.Control() && ui.KeyPressed(ui::KEY_RETURN)) review = sent;
         const float cy = DrawRow(y);
         ui.Cell(EDGE, cy, 700, sent->name + " sent " + Count(sent->fields.size(), "change") + (sent->part ? ", part of theirs" : ""), ui.theme.text);
         if (ui.Button(W - EDGE - 120, y + 4, 120, "REVIEW", Style::Primary, ROWS - 8)) review = sent;
@@ -404,7 +403,7 @@ void Panel::DrawStatus(float dt)
 void Panel::Draw(const Status& of, const HfDraw& d, const HfInput& in, float dt)
 {
     status = of;
-    ui.Begin(d, in, link.Look(), W, H, dt);
+    ui.Begin(d, in, W, H, dt);
     typing = search.focus;
     mineAge += dt;
     hint.clear();
@@ -424,7 +423,5 @@ void Panel::Draw(const Status& of, const HfDraw& d, const HfInput& in, float dt)
     }
     DrawFooter();
     DrawStatus(dt);
-    ui::Tone tone;
-    if (ui.TakeSound(&tone)) link.Sound(tone);
 }
 } // namespace panel

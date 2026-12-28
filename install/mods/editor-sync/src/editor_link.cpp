@@ -22,42 +22,13 @@ bool EditorLink::Found()
     return api != nullptr && !gaveUp;
 }
 
-bool EditorLink::CanReset() { return Found() && HF_EDITOR_HAS(api, sound); }
+bool EditorLink::CanReset() { return Found() && HF_EDITOR_HAS(api, changes); }
 
 bool EditorLink::Changes(uint32_t* number)
 {
     if (!Found() || !HF_EDITOR_HAS(api, changes)) return false;
     *number = api->changes();
     return true;
-}
-
-Theme EditorLink::Look()
-{
-    Theme out;
-    HfEditorTheme theme = {};
-    theme.size = sizeof theme;
-    if (!Found() || !HF_EDITOR_HAS(api, theme) || !api->theme(&theme)) return out;
-    out.scale = theme.scale;
-    out.panel = theme.panel;
-    out.panelAlt = theme.panel_alt;
-    out.header = theme.header;
-    out.line = theme.line;
-    out.text = theme.text;
-    out.dim = theme.dim;
-    out.faint = theme.faint;
-    out.inverse = theme.inverse;
-    out.gold = theme.gold;
-    out.hover = theme.hover;
-    out.error = theme.error;
-    out.ok = theme.ok;
-    out.pending = theme.pending;
-    return out;
-}
-
-void EditorLink::Sound(Tone tone)
-{
-    if (!Found() || !HF_EDITOR_HAS(api, sound)) return;
-    api->sound(tone == Tone::Apply ? HF_EDITOR_SOUND_APPLY : tone == Tone::Error ? HF_EDITOR_SOUND_ERROR : tone == Tone::Back ? HF_EDITOR_SOUND_BACK : HF_EDITOR_SOUND_CLICK);
 }
 
 bool EditorLink::ShowBar(const Bar& bar, int* pressed)

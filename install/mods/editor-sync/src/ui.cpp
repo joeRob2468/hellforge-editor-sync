@@ -15,12 +15,11 @@ static char CharOf(uint32_t key)
     return key == KEY_SPACE ? ' ' : key == KEY_COMMA ? ',' : key == KEY_MINUS ? '-' : key == KEY_PERIOD ? '.' : '\0';
 }
 
-void Ui::Begin(const HfDraw& draw, const HfInput& input, const Theme& look, float w, float h, float dt)
+void Ui::Begin(const HfDraw& draw, const HfInput& input, float w, float h, float dt)
 {
     d = &draw;
     in = &input;
-    theme = look;
-    k = std::min({look.scale > 0 ? look.scale : 1.0f, draw.width / (w + 24), draw.height / (h + 24)});
+    k = std::min({1.0f, draw.width / (w + 24), draw.height / (h + 24)});
     ox = (draw.width - w * k) / 2;
     oy = (draw.height - h * k) / 2;
     clipped = false;
@@ -41,14 +40,6 @@ void Ui::TakeKeys(float dt)
 }
 
 std::string Ui::Typed(uint32_t key) const { return textOf ? textOf(key) : std::string(1, CharOf(key)); }
-
-bool Ui::TakeSound(Tone* tone)
-{
-    bool any = sounded;
-    *tone = sound;
-    sounded = false;
-    return any;
-}
 
 float Ui::Text(float x, float y, const std::string& s, float size, uint32_t colour, uint32_t align, uint32_t face)
 {
@@ -117,12 +108,9 @@ bool Ui::Over(float x, float y, float w, float h) const
     return mx >= x && mx < x + w && my >= y && my < y + h;
 }
 
-bool Ui::Clicked(float x, float y, float w, float h, Tone tone)
+bool Ui::Clicked(float x, float y, float w, float h)
 {
-    if (!Over(x, y, w, h) || !(in->pressed & HF_MOUSE_LEFT)) return false;
-    sounded = true;
-    sound = tone;
-    return true;
+    return Over(x, y, w, h) && (in->pressed & HF_MOUSE_LEFT) != 0;
 }
 
 bool Ui::Button(float x, float y, float w, const std::string& label, Style style, float h)
@@ -175,7 +163,7 @@ bool Ui::Close(float x, float y)
     bool over = Over(x, y, 36, 34);
     Box(x, y, 36, 34, over ? Wash(theme.error, 48) : theme.panel, over ? theme.error : theme.line);
     Text(x + 18, y + 17, "\xC3\x97", 24, over ? theme.error : theme.dim, HF_ALIGN_CENTRE);
-    return Clicked(x, y, 36, 34, Tone::Back);
+    return Clicked(x, y, 36, 34);
 }
 
 bool Ui::Link(float x, float y, const std::string& label, uint32_t align)

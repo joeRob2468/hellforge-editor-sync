@@ -34,17 +34,6 @@ typedef struct HfEditorBar
     uint32_t flags;
 } HfEditorBar;
 
-/* The editor's look, for a mod that draws beside it. Colours are 0xAABBGGRR, as HfColour and Dear ImGui's ImU32. */
-typedef struct HfEditorTheme
-{
-    uint32_t size;    /* sizeof(HfEditorTheme), set by the caller */
-    float scale;      /* the player's interface size: 1 is 100% */
-    uint32_t panel, panel_alt, header, line, text, dim, faint, inverse, gold, hover, error, ok, pending;
-} HfEditorTheme;
-
-/* sound: the editor's own menu sounds */
-enum { HF_EDITOR_SOUND_CLICK = 0, HF_EDITOR_SOUND_BACK = 1, HF_EDITOR_SOUND_APPLY = 2, HF_EDITOR_SOUND_ERROR = 3 };
-
 /* Functions are only ever added at the end, so a mod works with an older editor when it checks HF_EDITOR_HAS first for
  * those after bar. */
 typedef struct HfEditorApi
@@ -64,13 +53,9 @@ typedef struct HfEditorApi
     /* A number that is another one whenever the saved changes are, from any thread: cheap enough to ask every frame. It
      * may also move with nothing changed (a save, the window opening), so compare what you READ. */
     uint32_t (*changes)(void);
-    /* Fills the first out->size bytes, from any thread: 1, or 0 when out is NULL or its size is too small. */
-    int (*theme)(HfEditorTheme* out);
-    /* Plays a HF_EDITOR_SOUND_..., from any thread, unless the player turned the editor's sounds off. */
-    void (*sound)(uint32_t kind);
 } HfEditorApi;
 
-/* Whether the editor found has this function: HF_EDITOR_HAS(api, theme) */
+/* Whether the editor found has this function: HF_EDITOR_HAS(api, changes) */
 #define HF_EDITOR_HAS(api, member) ((api)->size >= offsetof(HfEditorApi, member) + sizeof((api)->member))
 
 typedef const HfEditorApi* (*HfEditorApiFn)(void);

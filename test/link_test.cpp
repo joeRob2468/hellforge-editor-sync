@@ -24,9 +24,7 @@ static int Answer(uint32_t, char* text, uint32_t capacity, uint32_t* bytes)
 }
 static uint32_t Bar(HfMod*, const HfEditorBar*) { return HF_EDITOR_OPEN | HF_EDITOR_NO; }
 static uint32_t Changes(void) { return 7; }
-static int Theme(HfEditorTheme* out) { out->scale = 1.25f; out->gold = 0xFF112233; return 1; }
-static void Sound(uint32_t) {}
-static HfEditorApi g_api = {sizeof(HfEditorApi), Ask, Answer, Bar, Changes, Theme, Sound};
+static HfEditorApi g_api = {sizeof(HfEditorApi), Ask, Answer, Bar, Changes};
 static const HfEditorApi* Find(void) { return &g_api; }
 
 static uint64_t g_now = 1;
@@ -53,7 +51,7 @@ int main()
     {
         EditorLink link;
         link.Start(nullptr, log);
-        Check(!link.Found() && !link.CanReset() && !link.Changes(&number) && link.Look().scale == 1, "no editor: nothing works, and the look is F8's own");
+        Check(!link.Found() && !link.CanReset() && !link.Changes(&number), "no editor: nothing works");
         Check(!Go(link, CHANGES, &text), "and an ask fails at once");
     }
     g_editorApi = (FARPROC)Find;
@@ -62,7 +60,6 @@ int main()
         link.Start(nullptr, log);
         g_log.clear();
         Check(link.Found() && link.CanReset() && link.Changes(&number) && number == 7, "the whole API is there");
-        Check(link.Look().scale == 1.25f && link.Look().gold == 0xFF112233, "the editor's look is taken");
         Check(Go(link, CHANGES, &text) && text == "abc" && g_asked == HF_EDITOR_READ, "a read is answered");
         Go(link, CHANGES, &text);
         Check(Lines("reading the changes") == 1, "the same result twice is logged once");
@@ -81,7 +78,7 @@ int main()
     {
         EditorLink link;
         link.Start(nullptr, log);
-        Check(link.Found() && !link.CanReset() && !link.Changes(&number) && link.Look().scale == 1, "an older API: only what it has is used");
+        Check(link.Found() && !link.CanReset() && !link.Changes(&number), "an older API: only what it has is used");
         Check(Go(link, APPLY_OVER, &text) && g_asked == HF_EDITOR_MERGE, "and it is asked without the flags it does not know");
     }
     printf("%d bad\n", g_failed);
