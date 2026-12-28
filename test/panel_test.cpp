@@ -21,7 +21,8 @@ using preset::Fields;
 struct Drawn { float x, y; std::string text; };
 static std::vector<Drawn> g_drawn;
 static int g_clips;
-static void Rect(float, float, float, float, HfColour, HfColour, float) {}
+static std::vector<float> g_widths; /* of the boxes */
+static void Rect(float x0, float, float x1, float, HfColour, HfColour, float) { g_widths.push_back(x1 - x0); }
 static float TextWidth(const char* s, float size, uint32_t) { return (float)strlen(s) * size * 0.5f; }
 static float Text(float x, float y, const char* s, float size, uint32_t face, uint32_t align, HfColour)
 {
@@ -387,9 +388,13 @@ static void TestGap()
 static std::string Notice(World& w, int who)
 {
     g_drawn.clear();
+    g_widths.clear();
     if (w[who].panel.WantsNotice()) w[who].panel.DrawNotice(w.draw);
     return g_drawn.empty() ? "" : g_drawn[0].text;
 }
+
+/* How full the line along its bottom is; -1 there is none. */
+static float Left(World& w, int who) { Notice(w, who); return g_widths.size() == 2 ? g_widths[1] / g_widths[0] : -1; }
 
 static void TestNotice()
 {
@@ -399,7 +404,11 @@ static void TestNotice()
     a.lobby.SendChanges(a.desk.saved);
     w.Run(2);
     Check(Notice(w, 1) == "Kay-Steam sent editor changes. F7 to review" && Notice(w, 0).empty(), "a send is told of, to the one it is for");
-    w.Run(8);
+    const float early = Left(w, 1);
+    w.Run(4);
+    const float late = Left(w, 1);
+    Check(early > 0.6f && early < 0.9f && late > early - 0.55f && late < early - 0.45f, "its line runs out over 8 seconds");
+    w.Run(4);
     Check(Notice(w, 1).empty() && b.lobby.Offers().size() == 1, "it goes by itself, and the send waits in the panel");
     w.Run(20);
     Check(Notice(w, 1).empty(), "and is not told of again");
@@ -421,6 +430,7 @@ static void TestNotice()
     a.lobby.AskForce(a.desk.saved);
     w.Run(30);
     Check(Notice(w, 1).find("wants everyone to use their settings. F7 to answer") != std::string::npos, "a vote comes first, and stays");
+    Check(Left(w, 1) == -1, "without a line, as it has no end of its own");
     a.lobby.StopForce();
     w.Run(2);
     Check(Notice(w, 1).find("sent editor changes") != std::string::npos, "a send it interrupted is told of again");

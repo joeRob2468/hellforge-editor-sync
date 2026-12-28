@@ -22,6 +22,8 @@ namespace panel
 constexpr float W = 1100, H = 660, HEAD = 58, STATUS = 40, FOOT = 56, EDGE = 20;
 constexpr float BODY_END = H - FOOT - STATUS, TABLE = HEAD + 66, STRIP = 22, ACTIONS = H - FOOT + (FOOT - ui::BUTTON) / 2;
 
+constexpr uint64_t SHOWN_FOR = 8000; /* a notice that goes by itself */
+
 struct Status { bool inLobby = false; bool hostStats = false; /* the lobby plays with its host's stats: F8 is read-only when joined */ };
 
 class Panel
@@ -117,7 +119,7 @@ private:
 
     void Log(const std::string& line) const { if (log) log("panel: " + line); }
     void Say(const Line& line, bool good = false, int step = 0);
-    void Flash(const std::string& text) { flash = text; flashUntil = now + 8000; }
+    void Flash(const std::string& text) { flash = text; flashUntil = now + SHOWN_FOR; }
     void Go(View to);
 
     /* panel.cpp */
@@ -212,6 +214,7 @@ private:
     lobby::OfferPtr NewOffer() const;
     Request Wanted() const;
     void PickNotice();
+    float NoticeLeft() const;
 };
 
 /* "1 change", "2 changes" */

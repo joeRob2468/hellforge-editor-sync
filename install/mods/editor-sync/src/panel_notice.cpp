@@ -2,8 +2,6 @@
 
 namespace panel
 {
-constexpr uint64_t SHOWN_FOR = 8000;
-
 lobby::OfferPtr Panel::NewOffer() const
 {
     for (auto& o : lobby.Offers())
@@ -44,6 +42,14 @@ void Panel::PickNotice()
     shown = Request();
 }
 
+/* How much of its time a notice has left, 1 to 0; a vote has no end of its own. */
+float Panel::NoticeLeft() const
+{
+    if (shown.about == About::Vote || shown.about == About::Nothing) return 0;
+    const uint64_t since = shown.about == About::Flash ? flashUntil - SHOWN_FOR : shownSince;
+    return std::max(0.0f, 1 - (float)(now - since) / (float)SHOWN_FOR);
+}
+
 bool Panel::WantsNotice() const { return shown.about != About::Nothing; }
 
 void Panel::DrawNotice(const HfDraw& d)
@@ -58,6 +64,7 @@ void Panel::DrawNotice(const HfDraw& d)
     const float size = 17, h = 42;
     float w = d.text_width(text.c_str(), size, HF_FACE_BODY) + 48, x = (d.width - w) / 2;
     d.rect(x, 24, x + w, 24 + h, look.panelAlt, look.gold, 1);
+    if (const float left = NoticeLeft(); left > 0) d.rect(x, 24 + h - 3, x + w * left, 24 + h, look.gold, ui::NONE, 0);
     d.text(d.width / 2, 24 + h / 2, text.c_str(), size, HF_FACE_BODY, HF_ALIGN_CENTRE, look.text);
 }
 } // namespace panel

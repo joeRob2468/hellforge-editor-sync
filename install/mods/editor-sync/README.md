@@ -24,8 +24,9 @@ Everyone in the lobby needs the mod. The `app` folder is the F8 editor with an A
 
 ## While you play
 
-A small notice at the top of the screen says when someone sent changes. It goes after 8 seconds, and what they sent waits in
-F7. When a player asks everyone to use their settings, it stays until you answer. If F8 is open, close it before you press F7.
+A small notice at the top of the screen says when someone sent changes. It goes after 8 seconds, as the line
+along its bottom shows, and what they sent waits in F7. When a player asks everyone to use their settings, it stays until
+you answer. If F8 is open, close it before you press F7.
 
 ## The window
 

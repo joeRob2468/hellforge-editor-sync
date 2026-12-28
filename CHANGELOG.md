@@ -6,7 +6,7 @@ What changed in each version of Editor Sync, newest first. 0.6.5 is the first pu
 
 - HISTORY has an UNDO on each merge and each use of another player's settings, in any order. Later changes stay.
 - An undo can be taken back. UNDO on LOBBY goes one step further back with each press.
-- The notice over the game goes after 8 seconds; only a vote stays. It takes the place of the requests inside F8.
+- The notice over the game goes after 8 seconds, and a line shows how long is left; only a vote stays. It takes the place of the requests inside F8.
 - The panel no longer plays sounds, and no longer follows the interface size set in F8.
 
 ## 0.6.4
