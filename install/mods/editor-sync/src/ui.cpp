@@ -41,18 +41,6 @@ void Ui::Keys(float dt)
 
 std::string Ui::Typed(uint32_t key) const { return textOf ? textOf(key) : std::string(1, CharOf(key)); }
 
-std::string Ui::Letter() const
-{
-    if (Control()) return "";
-    for (uint32_t key : keys)
-    {
-        std::string typed = Typed(key);
-        unsigned char c = typed.empty() ? 0 : (unsigned char)typed[0];
-        if (c >= 0x80 || (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) return typed;
-    }
-    return "";
-}
-
 bool Ui::TakeSound(Tone* tone)
 {
     bool any = sounded;
@@ -166,10 +154,9 @@ static void EraseLast(std::string* text)
 void Ui::Type(Entry& entry, float x, float y, float w, const char* hint, size_t most)
 {
     if (in->pressed & HF_MOUSE_LEFT) entry.focus = Over(x, y, w, BUTTON);
-    const bool control = Control();
     for (size_t i = 0; entry.focus && i < keys.size(); i++)
     {
-        std::string typed = control ? "" : Typed(keys[i]);
+        std::string typed = Typed(keys[i]);
         const bool types = !typed.empty() && (unsigned char)typed[0] >= 0x20;
         if (keys[i] == KEY_RETURN) entry.focus = false;
         else if (keys[i] == KEY_BACK) EraseLast(&entry.text);
@@ -178,7 +165,7 @@ void Ui::Type(Entry& entry, float x, float y, float w, const char* hint, size_t 
     }
     Box(x, y, w, BUTTON, theme.header, entry.focus ? theme.gold : theme.line);
     bool empty = entry.text.empty();
-    Cell(x + 10, y + BUTTON / 2, w - 20, empty && !entry.focus ? hint : entry.text, empty ? theme.faint : theme.text);
+    Cell(x + 10, y + BUTTON / 2, w - 20, empty && !entry.focus ? hint : entry.text, empty ? theme.faint : theme.text, empty ? SMALL : LABEL);
     if (entry.focus) Box(x + 11 + std::min(Width(entry.text, LABEL), w - 22), y + 8, 1.5f, BUTTON - 16, theme.gold);
 }
 

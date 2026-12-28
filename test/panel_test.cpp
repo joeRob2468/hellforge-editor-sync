@@ -280,7 +280,7 @@ static void TestChoose()
     a.desk.Set("damage", "1"); a.desk.Set("recoil", "2"); a.desk.Set("ammo", "3");
     w.Look(0);
     w.Click(0, "SEND");
-    Check(Saw("SEND 3 CHOSEN") && Saw("3 of 3") && !Saw("Search"), "it opens with everything not sent yet, a short list without a search");
+    Check(Saw("SEND 3 CHOSEN") && Saw("3 of 3") && Saw("Search   Ctrl+F"), "it opens with everything not sent yet, and a search bar");
     w.Click(0, "TICK NONE");
     Check(Saw("SEND 0 CHOSEN") && Saw("TICK ALL"), "none");
     const Drawn* row = World::Find("recoil");
@@ -535,6 +535,11 @@ static void TestTyping()
     w.Type(0, "ACB");
     Check(Saw("\xC3\x89L") && Saw("\xC3\x89lan") && !Saw("Field10"), "with one: accents and capitals, no control characters");
     w.Type(0, "\b\b");
+    w[0].panel.HoldWith([](uint32_t key) { return key == 0x11; }); /* AltGr holds Ctrl too */
+    w.Type(0, "A");
+    Check(Saw("\xC3\x89lan") && !Saw("Field10"), "and what AltGr types");
+    w[0].panel.HoldWith(nullptr);
+    w.Type(0, "\b");
     Check(Saw("Field10"), "Backspace takes whole characters");
 }
 
@@ -713,15 +718,15 @@ static void TestKeys()
     press(space);
     Check(Saw("SEND 41 CHOSEN"), "and the last one is selected");
     w.Type(1, "F138");
-    Check(Saw("f138") && !Saw("Field139") , "a letter starts the search");
-    w.Type(1, "\b\b\b\b");
+    Check(Saw("Field139") && Saw("Search   Ctrl+F"), "letters alone do nothing");
+    press('F', true);
+    Check(Saw("Type to filter") && !Saw("Search   Ctrl+F"), "Ctrl+F searches, and types no f");
     w.Type(1, "FIELD12");
     Check(Saw("field12") && Saw("Field125") && !Saw("Field139"), "and it filters");
     press(del);
     Check(!Saw("field12") && Saw("Field100"), "Del clears it");
     press(enter);
     press('F', true);
-    Check(Saw("Type to filter"), "Ctrl+F searches, and types no f");
     press(0x09);
     Check(Saw("Tick what the others should get") && !Saw("Type to filter"), "Tab leaves the search, not the page");
 

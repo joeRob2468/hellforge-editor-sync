@@ -2,6 +2,11 @@
 
 What changed in each version of Editor Sync, newest first. None is released yet.
 
+## 0.6.1
+
+- The search bar is always there on SEND and REVIEW. Ctrl+F or a click starts it; typing alone no longer does.
+- Fixed: the search took no characters typed with AltGr.
+
 ## 0.6.0
 
 F8's keys work in the panel. It plays together with 0.2 to 0.5.

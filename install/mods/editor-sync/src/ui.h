@@ -68,8 +68,6 @@ public:
     /* Pressed since the last frame, or an arrow, page key or Backspace that repeats while it is held. */
     bool KeyPressed(uint32_t key) const { return std::find(keys.begin(), keys.end(), key) != keys.end(); }
     bool Control() const { return held && held(KEY_CONTROL); }
-    /* The first letter or digit typed this frame, "" for none. */
-    std::string Letter() const;
     void Sounds(Tone tone) { sounded = true; sound = tone; }
     /* The wheel, the bar and, for a list without a selection, the keys of a list `total` units long shown in h. */
     void Scrolls(Scroll& scroll, float x, float y, float w, float h, float total, bool byKey = true);

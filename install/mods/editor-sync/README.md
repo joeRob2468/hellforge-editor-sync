@@ -46,7 +46,7 @@ The keys are F8's where they can be:
 | Enter | LOBBY: open the selected send. SEND: tick or untick, as Space does |
 | Left, Right, Del | REVIEW: MINE, THEIRS, or take the choice back. On an item's line, for all of its fields |
 | Ctrl+Enter | press the gold button: SEND or MERGE |
-| A letter, a digit or Ctrl+F | search the list. Enter or Tab leaves the search, Del clears it |
+| Ctrl+F, or a click on the search bar | search the list. Enter or Tab leaves the search, Del clears it |
 
 AGREE, REFUSE, MAKE EVERYONE USE MINE, SYNC and UNDO take the mouse only.
 

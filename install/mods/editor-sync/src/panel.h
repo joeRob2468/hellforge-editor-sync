@@ -184,7 +184,7 @@ private:
     /* panel_lists.cpp */
     void Arrange(const std::vector<Named>& rows);
     bool Matches(const std::string& label) const;
-    void DrawSearch(float x, size_t rows);
+    void DrawSearch(float x);
     void DrawRest(float x, float y);
     void Place(const std::string& label, bool heading);
     bool MoveCursor(float h);

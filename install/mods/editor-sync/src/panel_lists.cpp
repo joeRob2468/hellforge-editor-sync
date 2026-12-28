@@ -68,15 +68,12 @@ void Panel::Arrange(const std::vector<Named>& rows)
     arranged = true;
 }
 
-/* Over a list too long to take in at once, or once a letter or Ctrl+F asks for it, as in F8. x is its right end. */
-void Panel::DrawSearch(float x, size_t rows)
+/* Always there over a list, and typed into after Ctrl+F or a click, as in F8. x is its right end. */
+void Panel::DrawSearch(float x)
 {
     std::string before = search.text;
-    const bool letter = !typing && !ui.Letter().empty(), find = !typing && ui.Control() && ui.KeyPressed('F');
-    if (letter) search.text.clear();
-    if (letter || find) search.focus = true;
-    if (rows <= 15 && search.text.empty() && !search.focus) return;
-    ui.Type(search, x - 240, HEAD + 16, 240, "Search", 40);
+    ui.Type(search, x - 240, HEAD + 16, 240, "Search   Ctrl+F", 40);
+    if (ui.Control() && ui.KeyPressed('F')) search.focus = true; /* after Type, or its own F would be typed */
     if (search.text == before) return;
     scroll = ui::Scroll();
     cursor = -1;
@@ -255,7 +252,7 @@ void Panel::DrawReview()
     }
     if (lobby.Offers().size() > 1) x += ui.Width("NEXT PLAYER", TINY, HF_FACE_TITLE) + 24;
     DrawRest(x, HEAD + 25);
-    DrawSearch(W - EDGE, show == Show::All ? plan.rows.size() : (size_t)conflicts);
+    DrawSearch(W - EDGE);
     if (!arranged) ArrangePlan(plan);
     DrawStrip(TABLE, items.empty() ? std::vector<std::pair<float, const char*>>() :
         std::vector<std::pair<float, const char*>>{{show == Show::All ? C_LABEL : C_MARK, "SETTING"}, {C_MINE, "YOURS"}, {C_THEIRS, "THEIRS"}});
@@ -283,7 +280,7 @@ void Panel::DrawPreview()
 {
     std::string gap = Gap();
     DrawHeading("What " + lobby.Current().offer->name + "'s settings would change for you", gap.empty() ? "Nothing has changed yet" : gap, W - 2 * EDGE - 260);
-    DrawSearch(W - EDGE, preview.rows.size());
+    DrawSearch(W - EDGE);
     if (!arranged) ArrangePlan(preview);
     DrawStrip(TABLE, {{C_LABEL, "SETTING"}, {C_MINE, "YOURS NOW"}, {C_THEIRS, "WOULD BE"}});
     DrawItems(TABLE + STRIP + 2, BODY_END - TABLE - STRIP - 6, [this](const Item& item, float y) { DrawPlanHeading(item, y, false); },
@@ -293,7 +290,7 @@ void Panel::DrawPreview()
 void Panel::DrawPreviewActions()
 {
     const bool agreed = lobby.Current().own == lobby::Vote::Yes;
-    Hints(EDGE, "F7 close   Tab next tab   \xE2\x86\x91\xE2\x86\x93 select   type to search");
+    Hints(EDGE, "F7 close   Tab next tab   \xE2\x86\x91\xE2\x86\x93 select   Ctrl+F search");
     if (ui.Button(W - EDGE - 110, ACTIONS, 110, "BACK")) { Go(View::Lobby); return; }
     if (agreed) { ui.Text(W - EDGE - 130, H - FOOT / 2, "You agreed. Waiting for the others.", LABEL, ui.theme.ok, HF_ALIGN_RIGHT); return; }
     if (ui.Button(W - EDGE - 240, ACTIONS, 120, "REFUSE", Style::Danger)) { Log("REFUSE pressed"); lobby.Answer(false); return; }
@@ -347,7 +344,7 @@ void Panel::DrawChoose()
         const bool all = Chosen() == keys.size();
         if (ui.Button(W - EDGE - tick, HEAD + 16, tick, all ? "TICK NONE" : "TICK ALL")) for (auto* key : keys) ticks[*key] = !all;
     }
-    DrawSearch(W - EDGE - tick - 10, keys.size());
+    DrawSearch(W - EDGE - tick - 10);
     if (!arranged)
     {
         std::vector<Named> rows;
@@ -369,7 +366,7 @@ void Panel::DrawChooseActions()
 {
     size_t chosen = Chosen();
     const bool can = CanSend() && chosen > 0;
-    Hints(EDGE, "F7 close   Tab next tab   \xE2\x86\x91\xE2\x86\x93 select   Space tick   type to search   Ctrl+Enter send");
+    Hints(EDGE, "F7 close   Tab next tab   \xE2\x86\x91\xE2\x86\x93 select   Space tick   Ctrl+F search   Ctrl+Enter send");
     if (ui.Button(W - EDGE - 210, ACTIONS, 210, "SEND " + std::to_string(chosen) + " CHOSEN", can ? Style::Primary : Style::Disabled) || (can && GoldKey())) Send(false, true);
 }
 } // namespace panel
