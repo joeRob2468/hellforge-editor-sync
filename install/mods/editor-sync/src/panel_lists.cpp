@@ -219,7 +219,7 @@ void Panel::DrawReviewActions()
     if (to != Choice::None) for (auto& r : plan.rows) if (r.state == State::Conflict) r.choice = to;
     float at = EDGE;
     if (int left = plan.Unresolved()) at += ui.Text(EDGE, H - FOOT / 2, "Decide " + Count((size_t)left, "conflict") + " first", LABEL, ui.theme.error) + 20;
-    Hints(at, "\xE2\x86\x91\xE2\x86\x93 select   \xE2\x86\x90\xE2\x86\x92 mine, theirs   Del clear   Ctrl+Enter merge");
+    Hints(at, x - w, "\xE2\x86\x91\xE2\x86\x93 select   \xE2\x86\x90\xE2\x86\x92 mine, theirs   Ctrl+Enter merge   Del clear");
     DrawMergeButton(Ready(), x - w, w);
 }
 
@@ -290,7 +290,7 @@ void Panel::DrawPreview()
 void Panel::DrawPreviewActions()
 {
     const bool agreed = lobby.Current().own == lobby::Vote::Yes;
-    Hints(EDGE, "F7 close   Tab next tab   \xE2\x86\x91\xE2\x86\x93 select   Ctrl+F search");
+    Hints(EDGE, W - EDGE - 450, "F7 close   Tab next tab   \xE2\x86\x91\xE2\x86\x93 select   Ctrl+F search");
     if (ui.Button(W - EDGE - 110, ACTIONS, 110, "BACK")) { Go(View::Lobby); return; }
     if (agreed) { ui.Text(W - EDGE - 130, H - FOOT / 2, "You agreed. Waiting for the others.", LABEL, ui.theme.ok, HF_ALIGN_RIGHT); return; }
     if (ui.Button(W - EDGE - 240, ACTIONS, 120, "REFUSE", Style::Danger)) { Log("REFUSE pressed"); lobby.Answer(false); return; }
@@ -366,7 +366,7 @@ void Panel::DrawChooseActions()
 {
     size_t chosen = Chosen();
     const bool can = CanSend() && chosen > 0;
-    Hints(EDGE, "F7 close   Tab next tab   \xE2\x86\x91\xE2\x86\x93 select   Space tick   Ctrl+F search   Ctrl+Enter send");
+    Hints(EDGE, W - EDGE - 210, "F7 close   Tab next tab   \xE2\x86\x91\xE2\x86\x93 select   Space tick   Ctrl+F search   Ctrl+Enter send");
     if (ui.Button(W - EDGE - 210, ACTIONS, 210, "SEND " + std::to_string(chosen) + " CHOSEN", can ? Style::Primary : Style::Disabled) || (can && GoldKey())) Send(false, true);
 }
 } // namespace panel

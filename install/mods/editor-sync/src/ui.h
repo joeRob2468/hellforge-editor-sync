@@ -6,6 +6,7 @@
 #include <vector>
 #include "editor_link.h"
 #include "hellforge_mod.h"
+#include "symbols.h"
 
 namespace ui
 {
@@ -45,6 +46,9 @@ public:
     float Text(float x, float y, const std::string& s, float size, uint32_t colour, uint32_t align = HF_ALIGN_LEFT, uint32_t face = HF_FACE_BODY);
     float Title(float x, float y, const std::string& s, float size, uint32_t colour, uint32_t align = HF_ALIGN_LEFT) { return Text(x, y, s, size, colour, align, HF_FACE_TITLE); }
     float Width(const std::string& s, float size, uint32_t face = HF_FACE_BODY) const;
+    /* A line that may hold arrows (U+2190 to U+2193). An arrow that cannot be had is left out. */
+    float Keys(float x, float y, const std::string& s, float size, uint32_t colour, bool draw = true);
+    std::function<bool(uint32_t character, int emPixels, symbols::Glyph* out)> symbolOf;
     /* Text cut off at a column's edge. */
     void Cell(float x, float y, float w, const std::string& s, uint32_t colour, float size = LABEL);
     void Box(float x, float y, float w, float h, uint32_t fill, uint32_t outline = NONE);
@@ -83,7 +87,13 @@ private:
     bool sounded = false;
     Tone sound = Tone::Click;
 
-    void Keys(float dt);
+    /* The arrows as pictures, made anew at another size. */
+    struct Arrow { symbols::Glyph glyph; HfImage* image = nullptr; };
+    Arrow arrows[4];
+    int arrowSize = 0;
+
+    float DrawArrow(int which, float x, float y, float size, uint32_t colour, bool draw);
+    void TakeKeys(float dt);
     std::string Typed(uint32_t key) const;
 };
 } // namespace ui

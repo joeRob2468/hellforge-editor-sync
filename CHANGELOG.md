@@ -2,6 +2,11 @@
 
 What changed in each version of Editor Sync, newest first. None is released yet.
 
+## 0.6.2
+
+- Fixed: the footer showed ?? in place of the arrows. They are the same ones as in F8 now.
+- A hint in the footer that does not fit beside the buttons is left out.
+
 ## 0.6.1
 
 - The search bar is always there on SEND and REVIEW. Ctrl+F or a click starts it; typing alone no longer does.

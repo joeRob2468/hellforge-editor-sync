@@ -30,6 +30,7 @@ This folder is its own git repository. The HellForge one ignores it, so none of 
 | `merge` | The three-way merge: yours, theirs, and the last version you shared |
 | `preset` | Reads, checks and writes the editor's preset format |
 | `editor_link` | Talks to the editor's API, when the editor has one |
+| `symbols` | The arrows in the footer, from the Windows font F8 has them from |
 | `files` | The way without the API: reads EXPORT files, writes presets to IMPORT |
 | `version.h` | The version the log starts with |
 | `hellforge_editor.h` | A copy of `../native/mod-sdk/hellforge_editor.h`. HellForge 0.5.0 does not ship it. |

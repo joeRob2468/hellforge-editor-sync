@@ -109,10 +109,16 @@ bool Panel::GoldKey()
     return true;
 }
 
-/* The page's keys at the left of the footer. */
-void Panel::Hints(float x, const std::string& keys)
+/* The page's keys at the left of the footer, up to its buttons at end: the last ones go where they do not fit. */
+void Panel::Hints(float x, float end, std::string keys)
 {
-    ui.Text(x, H - FOOT / 2, typing ? "Type to filter   Backspace erase   Del clear   Enter done" : keys, SMALL, ui.theme.faint);
+    if (typing) keys = "Type to filter   Enter done   Del clear   Backspace erase";
+    while (!keys.empty() && x + ui.Keys(x, 0, keys, SMALL, 0, false) > end - 12)
+    {
+        const size_t cut = keys.rfind("   ");
+        keys.resize(cut == std::string::npos ? 0 : cut);
+    }
+    ui.Keys(x, H - FOOT / 2, keys, SMALL, ui.theme.faint);
 }
 
 /* In the F8 editor's order: the gold one first, then the way back, and the red one at the end. */
@@ -350,13 +356,13 @@ void Panel::DrawFooter()
     switch (view)
     {
     case View::Lobby: case View::History:
-        Hints(EDGE, std::string("F7 close   Tab next tab   ") + (view == View::History ? "\xE2\x86\x91\xE2\x86\x93 scroll   " : lobby.Offers().empty() ? "" : "\xE2\x86\x91\xE2\x86\x93 select   Enter review   ") + "Ctrl+Enter send all");
+        Hints(EDGE, W - EDGE - 570, std::string("F7 close   Tab next tab   ") + (view == View::History ? "\xE2\x86\x91\xE2\x86\x93 scroll   " : lobby.Offers().empty() ? "" : "\xE2\x86\x91\xE2\x86\x93 select   Enter review   ") + "Ctrl+Enter send all");
         DrawActions();
         break;
     case View::Send: DrawChooseActions(); break;
     case View::Review: DrawReviewActions(); break;
     case View::Preview: DrawPreviewActions(); break;
-    case View::Next: Hints(EDGE, "F7 close   Tab next tab"); break; /* its buttons are under the steps: here one would come up under a second press of MERGE */
+    case View::Next: Hints(EDGE, W - EDGE, "F7 close   Tab next tab"); break; /* its buttons are under the steps: here one would come up under a second press of MERGE */
     }
 }
 

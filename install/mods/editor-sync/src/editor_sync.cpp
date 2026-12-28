@@ -175,6 +175,7 @@ extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
     g_lobby.log = Log;
     g_ui.log = Log;
     g_ui.TypeWith(TextOf);
+    g_ui.DrawWith(symbols::Read);
     g_ui.HoldWith([](uint32_t key) { return (GetAsyncKeyState((int)key) & 0x8000) != 0; });
     if (hf->on(mod, HF_EVENT_ENTITIES_READY, Ready, nullptr) != 0) return 1;
     if (!hf->subscribe(mod, HF_ON_MESSAGE, Message, nullptr, 0) || !hf->on_game_thread(mod, Tick, nullptr)) return 1;

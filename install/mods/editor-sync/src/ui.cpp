@@ -1,4 +1,5 @@
 #include "ui.h"
+#include <math.h>
 #include <algorithm>
 
 namespace ui
@@ -23,11 +24,11 @@ void Ui::Begin(const HfDraw& draw, const HfInput& input, const Theme& look, floa
     ox = (draw.width - w * k) / 2;
     oy = (draw.height - h * k) / 2;
     clipped = false;
-    Keys(dt);
+    TakeKeys(dt);
 }
 
 /* The overlay tells of a key once, however long it is held, so the repeats are made here. */
-void Ui::Keys(float dt)
+void Ui::TakeKeys(float dt)
 {
     keys.assign(in->keys, in->keys + std::min(in->key_count, 16u));
     for (uint32_t key : keys)
@@ -55,6 +56,47 @@ float Ui::Text(float x, float y, const std::string& s, float size, uint32_t colo
 }
 
 float Ui::Width(const std::string& s, float size, uint32_t face) const { return d->text_width(s.c_str(), size * k, face) / k; }
+
+float Ui::DrawArrow(int which, float x, float y, float size, uint32_t colour, bool draw)
+{
+    const float unit = 1 / d->pixels; /* one pixel in screen units */
+    const int em = (int)lroundf(size * k * d->pixels);
+    if (em != arrowSize)
+    {
+        arrowSize = em;
+        for (int i = 0; i < 4; i++)
+        {
+            if (arrows[i].image != nullptr) d->image_free(arrows[i].image);
+            arrows[i] = Arrow();
+            symbols::Glyph& g = arrows[i].glyph;
+            if (symbolOf && symbolOf(0x2190u + (uint32_t)i, em, &g)) arrows[i].image = d->image_create((uint32_t)g.width, (uint32_t)g.height, g.rgba.data());
+        }
+    }
+    const Arrow& a = arrows[which];
+    if (a.image == nullptr) return 0;
+    if (draw)
+    {
+        /* on whole pixels, or it blurs; the text beside it is centred on its capitals, 0.7 em high */
+        const float left = (roundf((ox + x * k) * d->pixels) + (float)a.glyph.left) * unit, base = roundf((oy + (y + size * 0.35f) * k) * d->pixels) * unit;
+        const HfRect box = {left, base - (float)a.glyph.top * unit, left + (float)a.glyph.width * unit, base + (float)(a.glyph.height - a.glyph.top) * unit};
+        d->image(a.image, &box, nullptr, colour);
+    }
+    return (float)a.glyph.advance * unit / k;
+}
+
+float Ui::Keys(float x, float y, const std::string& s, float size, uint32_t colour, bool draw)
+{
+    const float from = x;
+    for (size_t at = 0; at < s.size();)
+    {
+        const size_t arrow = std::min(s.find("\xE2\x86", at), s.size());
+        const std::string words = s.substr(at, arrow - at);
+        if (!words.empty()) x += draw ? Text(x, y, words, size, colour) : Width(words, size);
+        if (arrow + 2 < s.size()) x += DrawArrow((unsigned char)s[arrow + 2] & 3, x, y, size, colour, draw);
+        at = arrow + 3;
+    }
+    return x - from;
+}
 
 void Ui::Cell(float x, float y, float w, const std::string& s, uint32_t colour, float size)
 {

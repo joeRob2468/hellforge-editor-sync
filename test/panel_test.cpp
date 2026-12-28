@@ -26,11 +26,16 @@ static float TextWidth(const char* s, float size, uint32_t) { return (float)strl
 static float Text(float x, float y, const char* s, float size, uint32_t face, uint32_t align, HfColour)
 {
     float w = TextWidth(s, size, face);
+    if (strstr(s, "\xE2") != nullptr) { printf("  FAIL a character the game's font lacks: %s\n", s); g_failed++; }
     g_drawn.push_back({align == HF_ALIGN_LEFT ? x + 1 : align == HF_ALIGN_RIGHT ? x - 1 : x, y, s});
     return w;
 }
 static void ClipPush(float, float, float, float) { g_clips++; }
 static void ClipPop() { g_clips--; }
+static int g_images, g_arrows;
+static HfImage* ImageCreate(uint32_t, uint32_t, const void*) { g_images++; return (HfImage*)&g_images; }
+static void ImageFree(HfImage*) { g_images--; }
+static void Image(HfImage*, const HfRect*, const HfRect*, HfColour) { g_arrows++; }
 
 /* An editor with the API. */
 struct Desk : editor_link::Link
@@ -104,6 +109,7 @@ struct World
         g_written.clear();
         draw.size = sizeof draw; draw.width = 1920; draw.height = 1080; draw.pixels = 1;
         draw.rect = Rect; draw.text = Text; draw.text_width = TextWidth; draw.clip_push = ClipPush; draw.clip_pop = ClipPop;
+        draw.image_create = ImageCreate; draw.image_free = ImageFree; draw.image = Image;
         static const char* const names[] = {"Kay-Steam", "Jay-Steam", "Zed-Steam"};
         for (int i = 0; i < count; i++)
         {
@@ -750,6 +756,24 @@ static void TestKeys()
     Check(b.lobby.Current().phase == lobby::Phase::None, "nor sends the one to everyone");
 }
 
+/* The footer's arrows are pictures, made once for a size. */
+static void TestArrows()
+{
+    World w(2);
+    w.Click(0, "HISTORY");
+    Check(Saw("F7 close") && Saw("scroll") && g_images == 0, "without the symbols the words are there");
+    w[0].panel.DrawWith([](uint32_t c, int em, symbols::Glyph* g) { *g = {em, em, 0, em, em, std::vector<uint8_t>((size_t)(em * em * 4))}; return c >= 0x2190 && c <= 0x2193; });
+    w.draw.pixels = 2; /* another size: made now */
+    g_arrows = 0;
+    w.Frame(0, w.Input());
+    Check(g_images == 4 && g_arrows == 2, "with them two arrows");
+    w.Look(0);
+    Check(g_images == 4, "made once");
+    w.draw.pixels = 1.5f;
+    w.Look(0);
+    Check(g_images == 4, "and again for another size, the old ones freed");
+}
+
 static void TestScreen()
 {
     World w(2);
@@ -793,6 +817,7 @@ int main()
     TestLists();
     TestWindow();
     TestKeys();
+    TestArrows();
     TestScreen();
     printf("%d bad\n", g_failed);
     return g_failed;

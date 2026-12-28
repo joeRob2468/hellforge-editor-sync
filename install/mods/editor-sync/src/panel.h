@@ -29,6 +29,8 @@ public:
     std::function<void(const std::string&)> log;
     /* What a virtual key types with the keys held now, as UTF-8; left out, plain letters and digits. */
     void TypeWith(std::function<std::string(uint32_t key)> text) { ui.textOf = std::move(text); }
+    /* The arrows' pictures; left out, there are none. */
+    void DrawWith(std::function<bool(uint32_t character, int emPixels, symbols::Glyph* out)> symbol) { ui.symbolOf = std::move(symbol); }
     /* Whether a virtual key is down now; left out, no key repeats and none goes with Ctrl. */
     void HoldWith(std::function<bool(uint32_t key)> held) { ui.held = std::move(held); }
 
@@ -165,7 +167,7 @@ private:
     float DrawRow(float y);
     void DrawActions();
     bool GoldKey();
-    void Hints(float x, const std::string& keys);
+    void Hints(float x, float end, std::string keys);
     uint64_t OfferKeys(float h);
     bool DrawArmed(float x);
     void DrawForceAsked(float y);
