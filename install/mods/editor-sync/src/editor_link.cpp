@@ -4,6 +4,7 @@
 #include <deque>
 #include "hellforge_mod.h"
 #include "hellforge_editor.h"
+#include "preset.h"
 
 namespace editor_link
 {
@@ -17,6 +18,19 @@ std::deque<Request> g_queue;
 HfMod* g_mod;
 const HfEditorApi* g_api;
 bool g_gaveUp;
+std::function<void(const std::string&)> g_log;
+std::string g_lastRead; /* how the last read went, as logged */
+
+/* The open panel reads the changes every 2 seconds, so a read is logged only when it goes another way than the last. */
+void LogResult(What what, bool ok, const std::string& text)
+{
+    std::string line = what == CHANGES ? "reading the changes" : what == APPLY_OVER ? "applying over the changes" : "applying instead of the changes";
+    line += ok ? ": done, " : ": failed, ";
+    line += ok && what == CHANGES ? std::to_string(text.size()) + " bytes" : preset::Clean(text, 800);
+    if (what == CHANGES && line == g_lastRead) return;
+    if (what == CHANGES) g_lastRead = line;
+    if (g_log) g_log("editor: " + line);
+}
 
 void Look()
 {
@@ -29,13 +43,18 @@ void Look()
 /* The head of the queue is over: it leaves before its callback, which may ask again. */
 void Finish(bool ok, const std::string& text)
 {
+    LogResult(g_queue.front().what, ok, text);
     Then then = std::move(g_queue.front().then);
     g_queue.pop_front();
     if (then) then(ok, text);
 }
 } // namespace
 
-void Start(HfMod* mod) { g_mod = mod; }
+void Start(HfMod* mod, std::function<void(const std::string&)> log)
+{
+    g_mod = mod;
+    g_log = std::move(log);
+}
 
 bool Found()
 {
@@ -73,6 +92,7 @@ void Poll(uint64_t now)
     if (state == HF_EDITOR_WAITING)
     {
         if (now - r.asked < LONGEST) return;
+        if (g_log) g_log("editor: no answer in " + std::to_string(LONGEST / 1000) + " seconds, so the mod goes on without its API");
         GiveUp();
         Finish(false, SILENT);
         return;

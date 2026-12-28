@@ -20,13 +20,14 @@ This folder is its own git repository. The HellForge one ignores it, so none of 
 
 | File | What it does |
 |---|---|
-| `editor_sync.cpp` | Connects the rest to HellForge: messages, screens, the game tick |
+| `editor_sync.cpp` | Connects the rest to HellForge: messages, screens, the game tick, the log |
 | `panel` | The F7 panel, the banner over the game, and the requests shown in F8 |
 | `lobby` | The messages between players: sends, votes, force-apply, mute |
 | `merge` | The three-way merge: yours, theirs, and the last version you shared |
 | `preset` | Reads, checks and writes the editor's preset format |
 | `editor_link` | Talks to the editor's API, when the editor has one |
 | `files` | The way without the API: reads EXPORT files, writes presets to IMPORT |
+| `version.h` | The version the log starts with |
 | `hellforge_editor.h` | A copy of `../native/mod-sdk/hellforge_editor.h`. HellForge 0.5.0 does not ship it. |
 
 ## How it works
@@ -48,9 +49,18 @@ This folder is its own git repository. The HellForge one ignores it, so none of 
      install/mods/editor-sync/src/{preset,merge,lobby}.cpp -o /tmp/editor_sync_test && /tmp/editor_sync_test
    ```
 
-2. Raise `version` in the manifest. Raise `coopLevel` too when old and new copies cannot play together, and `PROTOCOL`
+2. Raise `version` in the manifest and in `src/version.h`; a test compares them. Raise `coopLevel` too when old and new copies cannot play together, and `PROTOCOL`
    in `lobby.cpp` when their messages differ.
 3. If `native/mod-sdk/hellforge_editor.h` changed, copy it over the one in the mod's `src`.
 4. If the editor changed, run `./build-editor.sh`. It builds and tests the editor, then puts it in `install/app`.
 
+## The log
+
 The mod's log is `mod-hd2sync.editor-sync.log`, beside HellForge's `modloader.log`.
+
+- The lobby, the panel and the editor link are each given a log function. It queues lines under the mod's lock, and the
+  next game tick writes them.
+- It names players by peer ID, never by Steam name. A text with a name in it is a `lobby::Line`: one wording for the
+  screen and one for the log.
+- It holds events, not frames. The editor's changes are read every few seconds, so a read is logged only when its result
+  differs from the last.

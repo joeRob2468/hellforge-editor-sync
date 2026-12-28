@@ -7,6 +7,8 @@ namespace panel
 {
 struct Status { bool inLobby = false; bool hostStats = false; /* the lobby plays with its host's stats: F8 is read-only when joined */ };
 
+/* Where the panel's lines for the mod's log go. */
+void LogTo(std::function<void(const std::string&)> log);
 void Opened(bool open);
 void Draw(lobby::Lobby& lobby, const Status& status, const HfDraw& d, const HfInput& in, float dt);
 /* Every game frame, the panel open or not: an agreed force-apply is applied, where the editor lets the mod. */

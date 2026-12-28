@@ -65,7 +65,10 @@ closes, so the first merge of a session asks about every field where you differ.
 
 - F8 does not open: Windows may have blocked the editor, which is not signed. Put back the copy you kept.
 - The panel shows IMPORT steps although you installed `app`: a HellForge update put its own editor back.
-- Anything else: look in `mod-hd2sync.editor-sync.log` and `modloader.log`. The first can hold players' Steam names.
+- Anything else: press **Open session logs** on the launcher's CONSOLE page. Look in `mod-hd2sync.editor-sync.log` and
+  `modloader.log`, from both players if you can: a send has the same number and hash in both.
+- The first log names players by their Steam ID, not their name. An ID still leads to a Steam profile, so mind where you
+  post it.
 
 ## Limits
 

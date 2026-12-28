@@ -14,6 +14,18 @@ namespace lobby
 {
 constexpr uint64_t EVERYONE = ~0ull;
 
+/* What the player reads, and the log's wording of it: players share their logs, so those hold IDs and no Steam names. */
+struct Line
+{
+    std::string shown, logged;
+    Line(const char* text) : shown(text), logged(text) {}
+    Line(const std::string& text) : shown(text), logged(text) {}
+    Line(const std::string& toShow, const std::string& toLog) : shown(toShow), logged(toLog) {}
+    Line operator+(const std::string& more) const { return Line(shown + more, logged + more); }
+};
+/* A player, as the log names them. */
+std::string IdOf(uint64_t peer);
+
 struct Offer { uint32_t id = 0; uint64_t from = 0; std::string name; preset::Fields fields; };
 using OfferPtr = std::shared_ptr<const Offer>;
 
@@ -40,6 +52,8 @@ public:
     /* send: true when the message was taken. */
     std::function<bool(uint64_t to, const std::string& data)> send;
     std::string name; /* this player's */
+    /* Takes a line for the mod's log; may be left out. */
+    std::function<void(const std::string&)> log;
 
     void Tick(uint64_t now, bool inLobby);
     void Message(uint64_t from, const void* data, size_t bytes, uint64_t now);
@@ -72,11 +86,12 @@ public:
     int NoteCount() const { return notes; }
 
 private:
-    struct Transfer { uint32_t id = 0, hash = 0; bool force = false; size_t total = 0; uint32_t next = 0; std::string data; };
+    struct Transfer { uint32_t id = 0, hash = 0; bool force = false; size_t total = 0; uint32_t next = 0; std::string data; uint64_t last = 0; bool stalled = false; };
 
     std::map<uint64_t, Peer> peers;
     std::map<uint64_t, OfferPtr> offers;
     std::map<uint64_t, Transfer> transfers;
+    std::map<uint64_t, uint32_t> dropped; /* the last send given up on, so its other pieces are not logged one by one */
     std::map<uint64_t, preset::Fields> bases;
     std::map<uint32_t, OfferPtr> sent; /* the last few, for the merge of one sent before the newest */
     preset::Fields shared;
@@ -90,13 +105,19 @@ private:
     std::string note;
     int notes = 0;
 
-    void Say(const std::string& text) { note = text; notes++; }
+    void Log(const std::string& line) const { if (log) log(line); }
+    void Say(const Line& line) { note = line.shown; notes++; Log(line.logged); }
+    Line About(uint64_t peer, const std::string& what) const { return Line(NameOf(peer), IdOf(peer)) + what; }
+    std::string ForceId() const;
+    std::string Waiting() const;
+    void Drop(uint64_t from, const std::string& why);
     void Leave();
     void Expire();
+    void Stalled();
     void Pump();
     void Stuck();
     void ForceTick();
-    void EndForce(const std::string& why, bool tell);
+    void EndForce(const Line& why, bool tell);
     void Upload(const OfferPtr& offer, bool isForce);
     void Hello();
     void Received(uint64_t from, const Transfer& t);

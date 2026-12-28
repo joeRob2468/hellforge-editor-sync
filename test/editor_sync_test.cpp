@@ -5,6 +5,7 @@
 #include <vector>
 #include "../install/mods/editor-sync/src/lobby.h"
 #include "../install/mods/editor-sync/src/merge.h"
+#include "../install/mods/editor-sync/src/version.h"
 
 static int g_failed;
 static void Check(bool ok, const char* what) { printf("%s %s\n", ok ? "ok  " : "FAIL", what); if (!ok) g_failed++; }
@@ -93,11 +94,12 @@ static void TestMerge()
 /* Lobbies joined by a perfect wire. */
 struct Net
 {
-    struct Node { lobby::Lobby lobby; bool in = true; };
+    struct Node { lobby::Lobby lobby; bool in = true; std::vector<std::string> log; };
     std::vector<std::unique_ptr<Node>> nodes;
     uint64_t now = 1000;
     bool wire = true;
     size_t biggest = 0;
+    std::function<bool(const std::string&)> loses; /* a message the wire takes and loses */
 
     explicit Net(int count)
     {
@@ -108,15 +110,24 @@ struct Net
         size_t me = nodes.size();
         nodes.push_back(std::make_unique<Node>());
         nodes[me]->lobby.name = "P" + std::to_string(me + 1);
+        nodes[me]->lobby.log = [node = nodes[me].get()](const std::string& line) { node->log.push_back(line); };
         nodes[me]->lobby.send = [this, me](uint64_t to, const std::string& data) {
             if (!wire) return false;
             biggest = std::max(biggest, data.size());
+            if (loses && loses(data)) return true;
             for (size_t i = 0; i < nodes.size(); i++)
                 if (i != me && nodes[i]->in && (to == lobby::EVERYONE || to == i + 1)) nodes[i]->lobby.Message(me + 1, data.data(), data.size(), now);
             return true;
         };
     }
     void Run(int seconds) { for (int i = 0; i < seconds * 50; i++) { now += 20; for (auto& n : nodes) n->lobby.Tick(now, n->in); } }
+    /* The lines of a player's log that hold the text. */
+    int Logged(int i, const std::string& text) const
+    {
+        int n = 0;
+        for (auto& line : nodes[(size_t)i]->log) n += line.find(text) != std::string::npos;
+        return n;
+    }
     lobby::Lobby& operator[](int i) { return nodes[(size_t)i]->lobby; }
 };
 
@@ -279,6 +290,151 @@ static void TestMute()
     Check(net[0].Current().phase == lobby::Phase::None, "muting during the vote is a no");
 }
 
+constexpr char BEGIN = 2, CHUNK = 3;
+static Fields Big()
+{
+    Fields big;
+    for (int i = 0; i < 200; i++) big["key" + std::to_string(i)] = {std::to_string(i), "A label of some length"};
+    return big;
+}
+
+static void TestTransferLog()
+{
+    Net net(2);
+    net.Run(1);
+    Fields big = Big();
+    net[0].SendChanges(big);
+    net.Run(3);
+    std::string out, in;
+    for (auto& line : net.nodes[0]->log) if (line.find("send 1 going out: ") == 0) out = line.substr(18);
+    for (auto& line : net.nodes[1]->log) if (line.find("send 1 from player 1 is here: ") == 0) in = line.substr(30);
+    Check(!out.empty() && out == in && out.find("200 fields, ") == 0, "both sides log a send's ID, fields, size and hash alike");
+
+    auto sendLosing = [&](char type, char index) {
+        net.loses = [=](const std::string& m) { return m[3] == type && (type == BEGIN || m[8] == index); };
+        net[0].SendChanges(big);
+        net.Run(3);
+        net.loses = nullptr;
+    };
+    sendLosing(CHUNK, 1);
+    Check(net.Logged(1, "send 2 from player 1 dropped: piece 1 is missing, piece 2 came") == 1 && net.Logged(1, "send 2 from player 1") == 2, "a lost piece is logged, once");
+    sendLosing(BEGIN, 0);
+    Check(net.Logged(1, "send 3 from player 1 dropped: its start is missing") == 1 && net.Logged(1, "send 3 ") == 1, "a lost start is logged, once");
+    int last = (int)(preset::Pack(big).size() - 1) / 960;
+    sendLosing(CHUNK, (char)last);
+    net.Run(60);
+    Check(net.Logged(1, "send 4 from player 1 has stopped: piece " + std::to_string(last) + " never came") == 1, "a lost last piece is logged, once");
+
+    auto begin = [&](char id, uint32_t bytes, char hash) {
+        std::string m = {'E', 'S', 1, BEGIN, id, 0, 0, 0, 0};
+        for (int i = 0; i < 4; i++) m += (char)(bytes >> (8 * i) & 0xFF);
+        m += {hash, 0, 0, 0};
+        net[1].Message(1, m.data(), m.size(), net.now);
+    };
+    begin(50, 1u << 30, 0);
+    Check(net.Logged(1, "send 50 from player 1 dropped: too big, 1073741824 bytes") == 1, "one that is too big is logged");
+    begin(51, 1, 7);
+    std::string chunk = {'E', 'S', 1, CHUNK, 51, 0, 0, 0, 0, 0, 0, 0, 'x'};
+    net[1].Message(1, chunk.data(), chunk.size(), net.now);
+    Check(net.Logged(1, "send 51 from player 1 dropped: wrong hash, 1 bytes") == 1, "a wrong hash is logged");
+    net[1].Mute(1, true);
+    sendLosing(0, 0);
+    Check(net.Logged(1, "send 5 from player 1 dropped: its sender is muted") == 1 && net.Logged(1, "send 5 ") == 1, "a muted player's send is logged, once");
+}
+
+static void TestVoteLog()
+{
+    Fields mine = F({{"a", "1"}});
+    Net net(3);
+    net.Run(1);
+    net[0].AskForce(mine);
+    net.Run(2);
+    net[1].Answer(true);
+    net[2].Answer(true);
+    net.Run(8);
+    net[1].ForceApplied();
+    net.Run(1);
+    Check(net.Logged(0, "player 2 votes yes on force-apply 1") == 1 && net.Logged(0, "player 3 votes yes on force-apply 1") == 1, "the one who asked logs each vote");
+    Check(net.Logged(1, "this player's vote on force-apply 1 from player 1: yes") == 1, "each player logs their own");
+    Check(net.Logged(0, "force-apply 1 from this player goes ahead") == 1 && net.Logged(1, "force-apply 1 from player 1 goes ahead") == 1, "everyone logs that it goes ahead");
+    Check(net.Logged(0, "player 2 has applied force-apply 1") == 1, "and who has applied it");
+    net[0].StopForce();
+    net[2].ForceApplied();
+    net.Run(1);
+    net[0].AskForce(mine);
+    net.Run(2);
+    net[1].Answer(false);
+    net.Run(2);
+    Check(net.Logged(0, "force-apply 2 from this player is over: player 2 refused") == 1 && net.Logged(2, "force-apply 2 from player 1 is over: ") == 1, "why it stopped is logged");
+    net[0].AskForce(mine);
+    net.Run(2);
+    net[1].Answer(true);
+    net.Run(200);
+    Check(net.Logged(0, "force-apply 3 from this player is over: Not everyone answered, so the force-apply is off (no answer from player 3)") == 1, "and who did not answer");
+}
+
+static void TestLogKeepsOut()
+{
+    Fields mine = F({{"a", "1"}});
+    Net net(3);
+    const char* names[] = {"Zoe-Steam", "Yan-Steam", "Xia-Steam"};
+    for (int i = 0; i < 3; i++) net[i].name = names[i];
+    net.Run(5);
+    Check(net[0].NameOf(2) == "Yan-Steam", "the panel keeps the names");
+    size_t before = net.nodes[1]->log.size();
+    net.Run(300);
+    Check(net.nodes[1]->log.size() == before, "nothing happens, nothing is logged");
+
+    net[0].SendChanges(mine);
+    net.Run(2);
+    net[1].Merged(net[1].Offers().at(1));
+    net[2].Dismiss(net[2].Offers().at(1));
+    for (bool yes : {true, false})
+    {
+        net[0].AskForce(mine);
+        net.Run(2);
+        net[1].Answer(true);
+        net[2].Answer(yes);
+        net.Run(8);
+        net[1].ForceApplied();
+        net[2].ForceApplied();
+        net.Run(1);
+        net[0].StopForce();
+    }
+    net[1].Mute(1, true);
+    net[1].Mute(1, false);
+    net[0].AskForce(mine);
+    net.Run(1);
+    net.Join();
+    net[3].name = "Wim-Steam";
+    net.Run(3);
+    net[0].AskForce(mine);
+    net.Run(1);
+    net.nodes[2]->in = false;
+    net.Run(20);
+    net[0].SendChanges(mine);
+    net.wire = false;
+    net.Run(40);
+    int lines = 0, named = 0;
+    for (auto& n : net.nodes) for (auto& line : n->log) { lines++; named += line.find("Steam") != std::string::npos; }
+    Check(lines > 50 && named == 0, "no name reaches the log");
+    Check(net.Logged(0, " is over: player 4 joined during the vote") == 1 && net.Logged(0, " is over: player 3 left") == 1, "who joined or left is logged by ID");
+
+    size_t at = net.nodes[1]->log.size();
+    int notes = net[1].NoteCount();
+    net[1].Mute(1, true);
+    net[1].Mute(3, true);
+    Check(net[1].NoteCount() == notes + 2 && net.nodes[1]->log.size() == at + 2, "two notes at once are both logged");
+}
+
+static void TestVersion()
+{
+    std::string text(4096, '\0');
+    FILE* file = fopen("install/mods/editor-sync/hellforge-mod.json", "rb");
+    if (file != nullptr) { text.resize(fread(&text[0], 1, text.size(), file)); fclose(file); }
+    Check(text.find(std::string("\"version\": \"") + VERSION + "\"") != std::string::npos, "the version logged is the manifest's (run from editor-sync/)");
+}
+
 int main()
 {
     TestPreset();
@@ -287,6 +443,10 @@ int main()
     TestForce();
     TestSends();
     TestMute();
+    TestTransferLog();
+    TestVoteLog();
+    TestLogKeepsOut();
+    TestVersion();
     printf(g_failed ? "%d FAILED\n" : "all passed\n", g_failed);
     return g_failed != 0;
 }

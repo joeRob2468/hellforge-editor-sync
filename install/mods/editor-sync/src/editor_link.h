@@ -13,7 +13,8 @@ enum What : uint32_t { CHANGES = 1, APPLY_OVER = 2, APPLY_INSTEAD = 3 };
 /* ok: text is the answer (the changes as a preset, or what was applied); else why not. */
 using Then = std::function<void(bool ok, const std::string& text)>;
 
-void Start(HfMod* mod);
+/* log: takes a line for the mod's log. */
+void Start(HfMod* mod, std::function<void(const std::string&)> log);
 bool Found();
 /* The editor stopped answering: the mod goes on as without a link. */
 void GiveUp();

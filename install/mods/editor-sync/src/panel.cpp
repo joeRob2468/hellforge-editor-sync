@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <functional>
 #include <set>
+#include <vector>
 #include "editor_link.h"
 #include "files.h"
 #include "merge.h"
@@ -10,6 +11,8 @@ namespace panel
 {
 namespace
 {
+using lobby::IdOf;
+using lobby::Line;
 using lobby::Lobby;
 using merge::Choice;
 using merge::State;
@@ -46,7 +49,11 @@ std::string g_import; /* the preset to import next, as F8 lists it */
 bool g_importForce = false;
 lobby::OfferPtr g_forceSeen; /* the force-apply whose preset is written */
 
-void Say(const std::string& text, bool good = false) { g_message = text; g_messageGood = good; g_messageAge = 0; }
+std::function<void(const std::string&)> g_log;
+
+void Log(const std::string& line) { if (g_log) g_log("panel: " + line); }
+void Say(const Line& line, bool good = false) { g_message = line.shown; g_messageGood = good; g_messageAge = 0; Log(line.logged); }
+/* Not logged: it repeats what Say just said. */
 void Flash(const std::string& text) { g_flash = text; g_flashUntil = g_now + 8000; }
 
 float Text(float x, float y, const std::string& s, float size, HfColour colour, uint32_t align = HF_ALIGN_LEFT, uint32_t face = HF_FACE_BODY)
@@ -205,8 +212,8 @@ void DrawOffers(Lobby& lobby, float y)
         if (Button(W - 478, y + 6, 110, "MUTE", true, RED)) mute = offer;
         y += 58;
     }
-    if (dismiss) lobby.Dismiss(dismiss);
-    if (mute) { lobby.Mute(mute->from, true); return; }
+    if (dismiss) { Log("DISMISS pressed"); lobby.Dismiss(dismiss); }
+    if (mute) { Log("MUTE pressed"); lobby.Mute(mute->from, true); return; }
     if (review) StartReview(lobby, review);
 }
 
@@ -228,12 +235,13 @@ void DrawForceAsked(Lobby& lobby, float y)
     bool backedUp = g_mine.fresh || g_staleOk;
     if (Button(44, y + 112, 240, backedUp ? "AGREE" : "AGREE, NO BACKUP", true, backedUp ? GREEN : RED, backedUp))
     {
+        Log(backedUp ? "AGREE pressed" : "AGREE, NO BACKUP pressed");
         if (backedUp) { lobby.Answer(true); return; }
         g_staleOk = true;
         Say("Your export is out of date. EXPORT in F8 first, or press AGREE to go on without a backup.");
     }
-    if (Button(300, y + 112, 180, "REFUSE", true, RED)) { lobby.Answer(false); return; }
-    if (Button(496, y + 112, 220, "REFUSE AND MUTE", true, RED)) lobby.Mute(f.offer->from, true);
+    if (Button(300, y + 112, 180, "REFUSE", true, RED)) { Log("REFUSE pressed"); lobby.Answer(false); return; }
+    if (Button(496, y + 112, 220, "REFUSE AND MUTE", true, RED)) { Log("REFUSE AND MUTE pressed"); lobby.Mute(f.offer->from, true); }
 }
 
 void DrawForceMine(Lobby& lobby, float y)
@@ -249,7 +257,7 @@ void DrawForceMine(Lobby& lobby, float y)
         x += Text(x, y + 66, lobby.NameOf(v.first) + ": " + state, 19, done || (voting && v.second == lobby::Vote::Yes) ? GREEN : TEXT) + 30;
     }
     if (!voting) Text(44, y + 92, "You have nothing to do: they are your settings already.", 17, DIM);
-    if (Button(44, y + 112, 180, voting ? "CALL IT OFF" : "CLOSE", true, voting ? RED : DIM)) lobby.StopForce();
+    if (Button(44, y + 112, 180, voting ? "CALL IT OFF" : "CLOSE", true, voting ? RED : DIM)) { Log(voting ? "CALL IT OFF pressed" : "CLOSE pressed"); lobby.StopForce(); }
 }
 
 void DrawForceApply(Lobby& lobby, float y)
@@ -265,26 +273,40 @@ void ForceByHand(const Lobby& lobby)
     const lobby::OfferPtr& offer = lobby.Current().offer;
     std::string error, written = files::WriteForImport("ALL from " + offer->name, offer->fields, &error);
     if (written.empty()) { Say(error); return; }
+    Log("force-apply " + std::to_string(offer->id) + " from " + IdOf(offer->from) + " is left to the player: its preset is written for IMPORT");
     g_import = written;
     g_importForce = true;
     Go(View::Next);
 }
 
-/* How many of the fields the editor did not take, read back from it. One set to its default is no change any more, so a
- * field that is gone counts as taken. */
-size_t NotTaken(const preset::Fields& wanted)
+/* The fields the editor did not take, read back from it, with both values. One set to its default is no change any more,
+ * so a field that is gone counts as taken. */
+std::vector<std::string> NotTaken(const preset::Fields& wanted)
 {
-    size_t n = 0;
+    std::vector<std::string> out;
     for (auto& w : wanted)
     {
         auto now = g_mine.fields.find(w.first);
-        if (now != g_mine.fields.end() && !preset::SameValue(now->second.value, w.second.value)) n++;
+        if (now != g_mine.fields.end() && !preset::SameValue(now->second.value, w.second.value))
+            out.push_back(w.first + " (is " + preset::Shown(now->second.value) + ", not " + preset::Shown(w.second.value) + ")");
     }
-    return n;
+    return out;
+}
+
+/* As many to a line as fit: HellForge cuts a log line at 1024 bytes. */
+void LogNotTaken(const std::vector<std::string>& fields)
+{
+    std::string line;
+    for (auto& f : fields)
+    {
+        if (!line.empty() && line.size() + f.size() > 900) { Log("did not take: " + line); line.clear(); }
+        line += (line.empty() ? "" : ", ") + f;
+    }
+    if (!line.empty()) Log("did not take: " + line);
 }
 
 /* A preset through the editor: applied, saved, and read back to see that it took. */
-void ApplyLinked(editor_link::What what, const preset::Fields& fields, const std::string& done, std::function<void(bool)> then)
+void ApplyLinked(editor_link::What what, const preset::Fields& fields, const Line& done, std::function<void(bool)> then)
 {
     g_working = true;
     editor_link::Ask(what, preset::Write("Editor Sync", fields), [fields, done, then](bool ok, const std::string& text) {
@@ -292,7 +314,9 @@ void ApplyLinked(editor_link::What what, const preset::Fields& fields, const std
         if (!ok) { Say(text); then(false); return; }
         then(true);
         WithChanges([fields, done] {
-            size_t lost = NotTaken(fields);
+            std::vector<std::string> left = NotTaken(fields);
+            size_t lost = left.size();
+            LogNotTaken(left);
             Say(lost == 0 ? done : done + ", but " + Count(lost, "field") + " did not take: see F8 > PRESETS and the editor's log", lost == 0);
             Flash(g_message);
         });
@@ -302,7 +326,7 @@ void ApplyLinked(editor_link::What what, const preset::Fields& fields, const std
 void ForceLinked(Lobby& lobby)
 {
     lobby::OfferPtr offer = lobby.Current().offer;
-    ApplyLinked(editor_link::APPLY_INSTEAD, offer->fields, offer->name + "'s settings are applied and saved", [&lobby, offer](bool ok) {
+    ApplyLinked(editor_link::APPLY_INSTEAD, offer->fields, Line(offer->name, IdOf(offer->from)) + "'s settings are applied and saved", [&lobby, offer](bool ok) {
         if (lobby.Current().offer != offer) return;
         if (ok) lobby.ForceApplied(); else ForceByHand(lobby);
     });
@@ -329,12 +353,12 @@ void DrawActions(Lobby& lobby, const Status& status, bool ready, float y)
         auto now = [&lobby, force] { std::string why = force ? lobby.AskForce(g_mine.fields) : lobby.SendChanges(g_mine.fields); if (!why.empty()) Say(why); };
         if (g_mine.live) WithChanges(now); else now();
     };
-    if (Button(24, y, 300, "SEND MY CHANGES", can, GOLD, true)) send(false);
+    if (Button(24, y, 300, "SEND MY CHANGES", can, GOLD, true)) { Log("SEND MY CHANGES pressed"); send(false); }
     Text(344, y + 19, "Everyone gets them to review and merge. Nothing of theirs changes until they do.", 17, DIM);
     if (Button(24, y + 50, 300, g_forceArmed ? "ASK EVERYONE NOW?" : "REQUEST FORCE-APPLY", can, RED, g_forceArmed))
     {
         if (!g_forceArmed) g_forceArmed = true;
-        else { g_forceArmed = false; send(true); }
+        else { g_forceArmed = false; Log("REQUEST FORCE-APPLY pressed twice"); send(true); }
     }
     if (g_forceArmed) Text(344, y + 69, "Asks " + Names(lobby) + ". Anyone else here has no Editor Sync and is left out.", 17, RED);
     else Text(344, y + 69, "Your settings replace everyone's, all of them. Only if every player with Editor Sync agrees.", 17, DIM);
@@ -424,14 +448,23 @@ bool StillStands(const Lobby& lobby, const std::string& mine)
     return false;
 }
 
+void LogMerge(const preset::Fields& taken)
+{
+    auto count = [](State state, const char* what) { return std::to_string(g_plan.Count(state)) + what; };
+    Log("merging send " + std::to_string(g_offer->id) + " from " + IdOf(g_offer->from) + ": " + count(State::Add, " new, ") + count(State::Update, " updated, ") +
+        count(State::Conflict, " in conflict, ") + count(State::Kept, " kept, ") + count(State::Removed, " reset by them, ") + std::to_string(g_plan.same) +
+        " the same; " + std::to_string(taken.size()) + " taken");
+}
+
 void MergeLinked(Lobby& lobby)
 {
     std::string mine = preset::Pack(g_mine.fields);
     WithChanges([&lobby, mine] {
         if (!StillStands(lobby, mine)) return;
         preset::Fields taken = g_plan.Taken();
+        LogMerge(taken);
         if (taken.empty()) { FinishMerge(lobby); Say("Merged: you kept your own values", true); return; }
-        ApplyLinked(editor_link::APPLY_OVER, taken, g_offer->name + "'s changes are merged and saved", [&lobby](bool ok) { if (ok) FinishMerge(lobby); });
+        ApplyLinked(editor_link::APPLY_OVER, taken, Line(g_offer->name, IdOf(g_offer->from)) + "'s changes are merged and saved", [&lobby](bool ok) { if (ok) FinishMerge(lobby); });
     });
 }
 
@@ -440,11 +473,13 @@ void MergeByHand(Lobby& lobby)
     std::string mine = preset::Pack(g_mine.fields);
     ReadExport();
     if (!StillStands(lobby, mine)) return;
-    if (!g_mine.fresh && !g_staleOk) return;
+    if (!g_mine.fresh && !g_staleOk) { Log("not merged: the export is out of date"); return; }
     preset::Fields taken = g_plan.Taken();
+    LogMerge(taken);
     if (taken.empty()) { FinishMerge(lobby); Say("Nothing to import: you kept your own values", true); return; }
     std::string error, written = files::WriteForImport("from " + g_offer->name, taken, &error);
     if (written.empty()) { Say(error); return; }
+    Log("the merge is left to the player: its preset is written for IMPORT");
     g_import = written;
     g_importForce = false;
     Go(View::Next);
@@ -474,6 +509,7 @@ void DrawMerge(Lobby& lobby, bool ready, float y)
     if (ready || g_staleOk)
     {
         if (!Button(x, y, w, "MERGE", true, GREEN, true)) return;
+        Log("MERGE pressed");
         if (g_mine.live) MergeLinked(lobby); else MergeByHand(lobby);
         return;
     }
@@ -522,6 +558,7 @@ void DrawNext(Lobby& lobby)
     y += 60;
     if (Button(40, y, 320, "I PRESSED APPLY", true, GREEN, true))
     {
+        Log("I PRESSED APPLY pressed");
         if (!force) { FinishMerge(lobby); return; }
         lobby.ForceApplied();
         Go(View::Home);
@@ -603,6 +640,8 @@ editor_link::Bar BarOf(const Request& r)
 
 void Pressed(Lobby& lobby, const Request& r, bool yes)
 {
+    editor_link::Bar bar = BarOf(r);
+    Log((yes ? bar.yes : bar.no) + " pressed in F8");
     if (r.about == About::Vote) { lobby.Answer(yes); return; }
     if (r.about == About::Offer && !yes) { g_later.insert(r.offer); return; }
     if (!yes) return;
@@ -627,6 +666,8 @@ void AskInEditor(Lobby& lobby)
     if (pressed != 0) Pressed(lobby, now, pressed == 1);
 }
 } // namespace
+
+void LogTo(std::function<void(const std::string&)> log) { g_log = std::move(log); }
 
 bool TakeOpen()
 {

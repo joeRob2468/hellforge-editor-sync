@@ -10,10 +10,12 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <string.h>
+#include <vector>
 #include "editor_link.h"
 #include "files.h"
 #include "lobby.h"
 #include "panel.h"
+#include "version.h"
 
 static const HfApi* g_hf;
 static HfMod* g_mod;
@@ -23,7 +25,7 @@ static lobby::Lobby g_lobby;
 static panel::Status g_status;
 static int g_panel, g_notice;
 static bool g_noticeOpen, g_panelOpen;
-static int g_noteLogged;
+static std::vector<std::string> g_lines; /* for the log, written once the lock is free */
 
 struct Hold
 {
@@ -32,6 +34,19 @@ struct Hold
     Hold(const Hold&) = delete;
     Hold& operator=(const Hold&) = delete;
 };
+
+/* The caller holds the lock. */
+static void Log(const std::string& line) { g_lines.push_back(line); }
+
+static void WriteLines()
+{
+    std::vector<std::string> lines;
+    {
+        Hold hold;
+        lines.swap(g_lines);
+    }
+    for (auto& line : lines) g_hf->log(g_mod, "%s", line.c_str());
+}
 
 /* This player's Steam name, which the lobby shows already; "" when Steam's library does not say. */
 static std::string SteamName()
@@ -50,7 +65,6 @@ static void Tick(HfMod* mod, float dt, void* user)
     HfSession session = {};
     g_hf->session(mod, &session);
     bool in = session.role != HF_SESSION_SOLO, notice, open;
-    std::string note;
     {
         Hold hold;
         if (in && !g_status.inLobby) g_lobby.name = SteamName();
@@ -60,9 +74,8 @@ static void Tick(HfMod* mod, float dt, void* user)
         panel::Tick(g_lobby, GetTickCount64());
         open = panel::TakeOpen();
         notice = in && !g_panelOpen && panel::WantsNotice(g_lobby);
-        if (g_noteLogged != g_lobby.NoteCount()) { g_noteLogged = g_lobby.NoteCount(); note = g_lobby.Note(); }
     }
-    if (!note.empty()) g_hf->log(mod, "%s", note.c_str());
+    WriteLines();
     if (open) g_hf->screen_show(mod, g_panel, 1);
     if (notice == g_noticeOpen || g_notice == 0) return;
     g_noticeOpen = notice;
@@ -117,12 +130,17 @@ static std::string EditorFolder(HfMod* mod)
 static void Ready(HfMod* mod, HfEvent event, void* user)
 {
     std::string folder = EditorFolder(mod);
-    if (folder.empty()) g_hf->log(mod, "the in-game editor is off, so there are no changes to share: switch it on on the Mods page");
-    Hold hold;
-    files::Start(folder);
-    editor_link::Start(mod);
-    g_hf->log(mod, editor_link::Found() ? "the editor has a link: changes are read and applied in one press" :
-        "this editor has no link: changes go through its PRESETS tab");
+    const char* build = g_hf->build_id();
+    {
+        Hold hold;
+        Log(std::string("Editor Sync ") + VERSION + ", game build " + (build != nullptr ? build : "unknown"));
+        if (folder.empty()) Log("the in-game editor is off, so there are no changes to share: switch it on on the Mods page");
+        files::Start(folder);
+        editor_link::Start(mod, Log);
+        Log(editor_link::Found() ? "the editor has the API: changes are read and applied in one press" :
+            "the editor does not have the API: changes go through its PRESETS tab");
+    }
+    WriteLines();
 }
 
 extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
@@ -131,6 +149,8 @@ extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
     g_hf = hf;
     g_mod = mod;
     g_lobby.send = [](uint64_t to, const std::string& data) { return g_hf->send(g_mod, to, data.data(), (uint32_t)data.size()) == 0; };
+    g_lobby.log = Log;
+    panel::LogTo(Log);
     if (hf->on(mod, HF_EVENT_ENTITIES_READY, Ready, nullptr) != 0) return 1;
     if (!hf->subscribe(mod, HF_ON_MESSAGE, Message, nullptr, 0) || !hf->on_game_thread(mod, Tick, nullptr)) return 1;
     HfScreen panel = {sizeof panel, "Editor Sync", VK_F7, HF_SCREEN_MODAL, nullptr, DrawPanel, PanelOpened, nullptr};
