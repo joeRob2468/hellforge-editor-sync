@@ -1,9 +1,8 @@
 #ifndef HELLFORGE_EDITOR_H
 #define HELLFORGE_EDITOR_H
 
-/* The in-game editor's API for other mods: read the player's changes, apply a preset, ask the player something while the
- * editor is open (docs/modding/runtime.md, "The editor's API"). Include hellforge_mod.h first, and <windows.h> for
- * HfEditorFind. Text is UTF-8. */
+/* The in-game editor's API for other mods: read the player's changes, and apply a preset (docs/modding/runtime.md,
+ * "The editor's API"). Include hellforge_mod.h first, and <windows.h> for HfEditorFind. Text is UTF-8. */
 #define HF_EDITOR_API "hf_editor_api"
 #define HF_EDITOR_TEXT_MAX (4u << 20)
 
@@ -19,23 +18,8 @@ enum { HF_EDITOR_READ = 1,     /* the saved changes; the answer is a preset, and
  * same apply. A key that is in fields too is not reset, and one with nothing saved is no error. */
 /* answer: how it stands */
 enum { HF_EDITOR_WAITING = 0, HF_EDITOR_DONE = 1, HF_EDITOR_REFUSED = 2 /* the text says why */, HF_EDITOR_UNKNOWN = 3 };
-/* HfEditorBar.flags, and what bar returns */
-enum { HF_EDITOR_YES_CLOSES = 1u }; /* the first button closes the editor too (what is staged stays) */
-enum { HF_EDITOR_OPEN = 1u, HF_EDITOR_YES = 2u, HF_EDITOR_NO = 4u };
-
-/* A request to the player over the open editor. */
-typedef struct HfEditorBar
-{
-    uint32_t size;    /* sizeof(HfEditorBar) */
-    uint32_t id;      /* the mod's own number: another one is another request */
-    const char* text;
-    const char* yes;  /* the buttons; NULL or "" none */
-    const char* no;
-    uint32_t flags;
-} HfEditorBar;
-
 /* Functions are only ever added at the end, so a mod works with an older editor when it checks HF_EDITOR_HAS first for
- * those after bar. */
+ * those after changes. */
 typedef struct HfEditorApi
 {
     uint32_t size;    /* sizeof(HfEditorApi) of the editor */
@@ -46,10 +30,6 @@ typedef struct HfEditorApi
     /* A request's HF_EDITOR_... state; once it is answered, *bytes is the answer's length. An answer that fits capacity
      * is copied to text and forgotten, so call with text NULL for the length first. */
     int (*answer)(uint32_t ticket, char* text, uint32_t capacity, uint32_t* bytes);
-    /* Shows the mod's request, one bar at a time, the longest waiting first. Call it every frame, from any thread: a bar
-     * not sent for a second is gone. NULL takes it off at once. Returns HF_EDITOR_OPEN while the editor is open, with the
-     * button pressed since the last call. */
-    uint32_t (*bar)(HfMod* mod, const HfEditorBar* bar);
     /* A number that is another one whenever the saved changes are, from any thread: cheap enough to ask every frame. It
      * may also move with nothing changed (a save, the window opening), so compare what you READ. */
     uint32_t (*changes)(void);

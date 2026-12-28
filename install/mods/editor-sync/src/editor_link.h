@@ -16,9 +16,6 @@ enum What : uint32_t { CHANGES = 1, APPLY_OVER = 2, APPLY_INSTEAD = 3 };
 /* ok: text is the answer (the changes as a preset, or what was applied); else why not. */
 using Then = std::function<void(bool ok, const std::string& text)>;
 
-/* A request over the open F8 window, sent again every frame. id: another one is another request. */
-struct Bar { uint32_t id; std::string text, yes, no; bool yesClosesEditor; };
-
 class Link
 {
 public:
@@ -31,8 +28,6 @@ public:
     /* One after another; then is called from Poll. */
     virtual void Ask(What what, const std::string& text, Then then) = 0;
     virtual void Poll(uint64_t now) = 0;
-    /* pressed 1 yes, 2 no. False when F8 is closed or has no API. */
-    virtual bool ShowBar(const Bar& bar, int* pressed) = 0;
 };
 
 class EditorLink : public Link
@@ -45,7 +40,6 @@ public:
     bool Changes(uint32_t* number) override;
     void Ask(What what, const std::string& text, Then then) override;
     void Poll(uint64_t now) override;
-    bool ShowBar(const Bar& bar, int* pressed) override;
 
 private:
     struct Request { What what; std::string text; Then then; uint32_t ticket; uint64_t asked; };

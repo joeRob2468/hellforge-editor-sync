@@ -22,9 +22,8 @@ static int Answer(uint32_t, char* text, uint32_t capacity, uint32_t* bytes)
     if (g_state != HF_EDITOR_WAITING && text != nullptr && capacity >= *bytes) memcpy(text, g_reply.data(), *bytes);
     return g_state;
 }
-static uint32_t Bar(HfMod*, const HfEditorBar*) { return HF_EDITOR_OPEN | HF_EDITOR_NO; }
 static uint32_t Changes(void) { return 7; }
-static HfEditorApi g_api = {sizeof(HfEditorApi), Ask, Answer, Bar, Changes};
+static HfEditorApi g_api = {sizeof(HfEditorApi), Ask, Answer, Changes};
 static const HfEditorApi* Find(void) { return &g_api; }
 
 static uint64_t g_now = 1;
@@ -68,8 +67,6 @@ int main()
         g_state = HF_EDITOR_REFUSED;
         g_reply = "read-only";
         Check(!Go(link, APPLY_INSTEAD, &text) && text == "read-only", "a refusal comes with its reason");
-        int pressed = 0;
-        Check(link.ShowBar({1, "text", "YES", "NO", false}, &pressed) && pressed == 2, "a press on the bar");
         g_state = HF_EDITOR_WAITING;
         Check(!Go(link, CHANGES, &text) && !link.Found() && Lines("no answer in 10 seconds") == 1, "an editor that hangs is given up on, and that is logged");
     }

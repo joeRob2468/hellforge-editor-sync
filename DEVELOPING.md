@@ -33,7 +33,7 @@ API, with Zig in `tools/zig-linux` and Dear ImGui 1.91.9b in `tools/imgui/imgui-
 | File | What it does |
 |---|---|
 | `editor_sync.cpp` | Connects the rest to HellForge: messages, screens, the game tick, the log |
-| `panel` | What the F7 panel's presses do. `panel_views`: its pages. `panel_lists`: the lists of fields. `panel_f8`: the requests in F8 and the banner over the game |
+| `panel` | What the F7 panel's presses do. `panel_views`: its pages. `panel_lists`: the lists of fields. `panel_notice`: the notice over the game |
 | `ui` | The panel's widgets, which look like the F8 editor's |
 | `lobby` | The players and what they agree on: sends, votes, force-apply, mute |
 | `wire` | The messages' bytes, and the pieces of a send put together again |

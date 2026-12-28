@@ -22,8 +22,10 @@ Everyone in the lobby needs the mod. The `app` folder is the F8 editor with an A
 - The editor must be of your HellForge version. A HellForge update puts its own editor back.
 - Leave "Everyone plays with my editor changes" off on the host's Mods page. It makes joined players' editors read-only.
 
-With the download's editor, requests also show at the top of the open F8 window. AGREE and REFUSE answer a vote there.
-REVIEW closes F8 and opens the merge; what you staged stays staged. With HellForge's own editor, close F8 and press F7.
+## While you play
+
+A small notice at the top of the screen says when someone sent changes. It goes after 8 seconds, and what they sent waits in
+F7. When a player asks everyone to use their settings, it stays until you answer. If F8 is open, close it before you press F7.
 
 ## The window
 

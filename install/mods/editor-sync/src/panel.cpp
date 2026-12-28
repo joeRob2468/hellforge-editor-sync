@@ -423,13 +423,6 @@ bool Panel::TakeClose()
     return asked;
 }
 
-bool Panel::TakeOpen()
-{
-    bool asked = openAsked;
-    openAsked = false;
-    return asked;
-}
-
 void Panel::Opened(bool isOpen)
 {
     open = isOpen;
@@ -446,7 +439,7 @@ void Panel::Tick(const Status& of, uint64_t at)
     status = of;
     if (!status.inLobby) { synced.clear(); autoTried.clear(); }
     link.Poll(now);
-    AskInEditor();
+    PickNotice();
     const lobby::Force& f = lobby.Current();
     if (f.phase == lobby::Phase::Apply && !f.mine && f.offer != forceSeen && !working)
     {

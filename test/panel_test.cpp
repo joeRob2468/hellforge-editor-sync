@@ -1,4 +1,4 @@
-/* Two players, each with the real F7 panel and F8 requests, a stand-in for the editor, and buttons pressed by their label. */
+/* Two players, each with the real F7 panel and its notice, a stand-in for the editor, and buttons pressed by their label. */
 #include <stdio.h>
 #include <string.h>
 #include <memory>
@@ -40,19 +40,17 @@ static void Image(HfImage*, const HfRect*, const HfRect*, HfColour) { g_arrows++
 /* An editor with the API. */
 struct Desk : editor_link::Link
 {
-    bool found = true, newer = true, refuse = false, f8 = false;
+    bool found = true, newer = true, refuse = false;
     Fields saved;
     std::string stuck;                 /* a key it does not take */
     uint32_t number = 1;
     std::vector<std::string> leftOut; /* changes a preset cannot hold */
-    int over = 0, instead = 0, reads = 0, press = 0;
+    int over = 0, instead = 0, reads = 0;
     std::vector<std::function<void()>> queue;
-    editor_link::Bar bar;
 
     bool Found() override { return found; }
     bool CanReset() override { return found && newer; }
     bool Changes(uint32_t* out) override { *out = number; return found && newer; }
-    bool ShowBar(const editor_link::Bar& b, int* pressed) override { bar = b; *pressed = press; press = 0; return f8; }
     void Poll(uint64_t) override { auto now = std::move(queue); queue.clear(); for (auto& f : now) f(); }
     void Set(const char* key, const char* value) { saved[key] = {value, saved.count(key) ? saved[key].label : std::string("Gun \xC2\xB7 ") + key}; number++; }
     std::string WithLeftOut() const
@@ -362,7 +360,7 @@ static void TestForce()
     Check(Logged(b, "panel: did not take: 5 (is -1, not 1)"), "a field that did not take is named in the log");
 }
 
-/* Changes no preset can hold: said before a yes, on the panel and in F8. */
+/* Changes no preset can hold: said before a yes. */
 static void TestGap()
 {
     World w(2);
@@ -383,57 +381,58 @@ static void TestGap()
     Check(w.Click(1, "AGREE AND LOSE 2"), "the button says so");
     w.Run(8);
     Check(b.desk.instead == 1, "the second one agrees");
-    a.lobby.StopForce();
-    w.Close(1);
-    b.desk.leftOut = {"Patrol \xC2\xB7 Size"};
-    b.desk.number++;
-    b.desk.f8 = true;
-    w.Run(10);
-    a.lobby.AskForce(a.desk.saved);
-    w.Run(2);
-    Check(b.desk.bar.text.find("You would lose 1 change, 1 for good (no undo). Kay-Steam wants") == 0, "and F8 says it too");
 }
 
-static void TestInEditor()
+/* What the notice over the game says now; "" none. */
+static std::string Notice(World& w, int who)
+{
+    g_drawn.clear();
+    if (w[who].panel.WantsNotice()) w[who].panel.DrawNotice(w.draw);
+    return g_drawn.empty() ? "" : g_drawn[0].text;
+}
+
+static void TestNotice()
 {
     World w(2);
     Player &a = w[0], &b = w[1];
     a.desk.Set("1", "90"); b.desk.Set("1", "7");
-    b.desk.f8 = true;
     a.lobby.SendChanges(a.desk.saved);
     w.Run(2);
-    Check(b.desk.bar.yes == "REVIEW" && b.desk.bar.yesClosesEditor && !b.panel.WantsNotice(), "F8 open: asked there, no second notice");
-    uint32_t id = b.desk.bar.id;
-    b.desk.press = 2;
-    w.Run(1);
-    Check(b.desk.bar.text.empty() && b.lobby.Offers().size() == 1 && !b.panel.TakeOpen(), "LATER: quiet, still in the list");
+    Check(Notice(w, 1) == "Kay-Steam sent editor changes. F7 to review" && Notice(w, 0).empty(), "a send is told of, to the one it is for");
+    w.Run(8);
+    Check(Notice(w, 1).empty() && b.lobby.Offers().size() == 1, "it goes by itself, and the send waits in the panel");
+    w.Run(20);
+    Check(Notice(w, 1).empty(), "and is not told of again");
     a.lobby.SendChanges(a.desk.saved);
     w.Run(2);
-    Check(b.desk.bar.yes == "REVIEW" && b.desk.bar.id != id, "a newer one asks again");
-    b.desk.press = 1;
-    w.Run(1);
-    Check(b.panel.TakeOpen() && !b.panel.TakeOpen(), "REVIEW opens the panel once");
-    b.desk.f8 = false;
+    Check(!Notice(w, 1).empty(), "a newer one is");
     w.Look(1);
-    Check(Saw("Decide 1 conflict first"), "on the review");
     w.Close(1);
-    b.desk.f8 = true;
-    a.lobby.AskForce(a.desk.saved);
+    w.Run(1);
+    Check(Notice(w, 1).empty(), "opening the panel is enough to end it");
+    w.Look(1);
+    a.lobby.SendChanges(a.desk.saved);
     w.Run(2);
-    Check(b.desk.bar.yes == "AGREE" && !b.desk.bar.yesClosesEditor, "a vote comes before an offer");
-    Check(b.desk.bar.text.find("You would lose 1 change") != std::string::npos, "says what a yes costs");
-    b.desk.press = 1;
-    w.Run(8);
-    Check(b.desk.instead == 1 && b.desk.saved["1"].value == "90", "AGREE in F8 is a vote, and it is applied");
-    Check(b.desk.bar.text.find("applied and saved") != std::string::npos && b.desk.bar.yes.empty(), "and says so there");
+    w.Close(1);
+    w.Run(1);
+    Check(Notice(w, 1).empty(), "what came while it was open is not told of after");
+    a.lobby.SendChanges(a.desk.saved);
+    w.Run(4);
+    a.lobby.AskForce(a.desk.saved);
+    w.Run(30);
+    Check(Notice(w, 1).find("wants everyone to use their settings. F7 to answer") != std::string::npos, "a vote comes first, and stays");
     a.lobby.StopForce();
-    w.Run(10);
+    w.Run(2);
+    Check(Notice(w, 1).find("sent editor changes") != std::string::npos, "a send it interrupted is told of again");
+    w.Run(12);
+    Check(Notice(w, 1).empty(), "then it is quiet");
+    b.desk.refuse = true;
     a.lobby.AskForce(a.desk.saved);
     w.Run(2);
-    b.desk.press = 2;
-    w.Run(8);
-    Check(b.desk.instead == 1, "REFUSE in F8 stops it");
-    Check(Logged(b, "panel: AGREE pressed in F8") && Logged(b, "panel: REFUSE pressed in F8") && Logged(b, "panel: LATER pressed in F8"), "the presses are logged");
+    w.Click(1, "AGREE");
+    w.Close(1);
+    w.Run(1);
+    Check(Notice(w, 1).empty() || Notice(w, 1).find("to answer") == std::string::npos, "an answer ends the vote's");
 }
 
 static void TestSync()
@@ -845,7 +844,7 @@ int main()
     TestChoose();
     TestForce();
     TestGap();
-    TestInEditor();
+    TestNotice();
     TestLate();
     TestTyping();
     TestSync();

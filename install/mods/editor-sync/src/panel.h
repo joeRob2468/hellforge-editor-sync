@@ -1,5 +1,5 @@
-/* The F7 panel, the banner over the game, and the requests shown in F8. The caller holds the mod's lock.
- *   panel.cpp        what the presses do          panel_f8.cpp     requests in F8 and over the game
+/* The F7 panel, and the notice over the game. The caller holds the mod's lock.
+ *   panel.cpp        what the presses do          panel_notice.cpp the notice over the game
  *   panel_views.cpp  the pages                    panel_lists.cpp  the lists of fields: merge, choose, preview */
 #pragma once
 #include <deque>
@@ -40,8 +40,6 @@ public:
     void Draw(const Status& status, const HfDraw& d, const HfInput& in, float dt);
     /* Every game frame, the panel open or not: an agreed force-apply is applied, where the editor lets the mod. */
     void Tick(const Status& status, uint64_t now);
-    /* Once, when REVIEW was pressed in F8: the panel is to open. */
-    bool TakeOpen();
     /* Once, when the X was pressed: the panel is to close. */
     bool TakeClose();
     bool WantsNotice() const;
@@ -111,13 +109,11 @@ private:
     ui::Scroll scroll;
     std::string hint; /* what the button under the mouse does, this frame */
 
-    /* F8 */
-    std::set<lobby::OfferPtr> later; /* offers put off in F8: they wait in the panel's list */
-    bool open = false, openAsked = false, closeAsked = false, inEditor = false;
+    /* the notice */
+    std::set<lobby::OfferPtr> told; /* what it has told of */
+    bool open = false, closeAsked = false;
     Request shown;
-    uint32_t shownId = 0;
-    std::string loss; /* what a yes to the vote shown costs this player; "" not known yet */
-    uint64_t lossAt = 0;
+    uint64_t shownSince = 0;
 
     void Log(const std::string& line) const { if (log) log("panel: " + line); }
     void Say(const Line& line, bool good = false, int step = 0);
@@ -212,13 +208,10 @@ private:
     void DrawChooseRow(const std::string& key, const preset::Field& field, float y);
     void DrawChooseHeading(const Item& item, const std::vector<const std::string*>& keys, float y);
 
-    /* panel_f8.cpp */
-    void CountLoss();
+    /* panel_notice.cpp */
     lobby::OfferPtr NewOffer() const;
     Request Wanted() const;
-    editor_link::Bar BarOf(const Request& r) const;
-    void Pressed(const Request& r, bool yes);
-    void AskInEditor();
+    void PickNotice();
 };
 
 /* "1 change", "2 changes" */

@@ -31,16 +31,6 @@ bool EditorLink::Changes(uint32_t* number)
     return true;
 }
 
-bool EditorLink::ShowBar(const Bar& bar, int* pressed)
-{
-    *pressed = 0;
-    if (!Found()) return false;
-    HfEditorBar ask = {sizeof ask, bar.id, bar.text.c_str(), bar.yes.c_str(), bar.no.c_str(), bar.yesClosesEditor ? (uint32_t)HF_EDITOR_YES_CLOSES : 0u};
-    uint32_t bits = api->bar(mod, bar.text.empty() ? nullptr : &ask);
-    *pressed = bits & HF_EDITOR_YES ? 1 : bits & HF_EDITOR_NO ? 2 : 0;
-    return (bits & HF_EDITOR_OPEN) != 0;
-}
-
 /* Changes are read again and again, so a read is logged only when it goes another way than the last. */
 void EditorLink::LogResult(What what, bool ok, const std::string& text)
 {

@@ -82,7 +82,7 @@ static void Tick(HfMod* mod, float dt, void* user)
 {
     HfSession session = {};
     g_hf->session(mod, &session);
-    bool in = session.role != HF_SESSION_SOLO, notice, open;
+    bool in = session.role != HF_SESSION_SOLO, notice;
     {
         Hold hold;
         if (in && !g_status.inLobby) g_lobby.name = SteamName();
@@ -90,11 +90,9 @@ static void Tick(HfMod* mod, float dt, void* user)
         g_status.hostStats = in && g_hf->stats_source(mod) == HF_STATS_HOST;
         g_lobby.Tick(GetTickCount64(), in);
         g_ui.Tick(g_status, GetTickCount64());
-        open = g_ui.TakeOpen();
         notice = in && !g_panelOpen && g_ui.WantsNotice();
     }
     WriteLines();
-    if (open) g_hf->screen_show(mod, g_panel, 1);
     if (notice == g_noticeOpen || g_notice == 0) return;
     g_noticeOpen = notice;
     g_hf->screen_show(mod, g_notice, notice ? 1 : 0);
