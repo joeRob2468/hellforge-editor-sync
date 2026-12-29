@@ -66,17 +66,21 @@ static void WriteLines()
     for (auto& line : lines) g_hf->log(g_mod, "%s", line.c_str());
 }
 
-/* This player's Steam name, which the lobby shows already; "" when Steam's library does not say. */
+/* This player's Steam name, which the lobby shows already; "" when Steam's library does not say. It asks the interface's
+ * object, as the game does: HellForge's sandbox answers that, and refuses the exported SteamAPI_ISteamFriends_ calls. */
 static std::string SteamName()
 {
     HMODULE steam = GetModuleHandleW(L"steam_api64.dll");
     if (steam == nullptr) return "";
-    auto friends = (void* (*)())(void*)GetProcAddress(steam, "SteamAPI_SteamFriends_v017");
-    auto name = (const char* (*)(void*))(void*)GetProcAddress(steam, "SteamAPI_ISteamFriends_GetPersonaName");
-    void* self = friends != nullptr && name != nullptr ? friends() : nullptr;
-    const char* text = self != nullptr ? name(self) : nullptr;
+    auto user = (int32_t (*)())(void*)GetProcAddress(steam, "SteamAPI_GetHSteamUser");
+    auto find = (void* (*)(int32_t, const char*))(void*)GetProcAddress(steam, "SteamInternal_FindOrCreateUserInterface");
+    void* self = user != nullptr && find != nullptr ? find(user(), "SteamFriends017") : nullptr;
+    /* GetPersonaName is the first of this version's methods */
+    const char* text = self != nullptr ? (**(const char* (***)(void*))self)(self) : nullptr;
     return text != nullptr ? text : "";
 }
+
+static uint64_t g_askName; /* when to ask for a name Steam did not give yet */
 
 static void Tick(HfMod* mod, float dt, void* user)
 {
@@ -85,7 +89,8 @@ static void Tick(HfMod* mod, float dt, void* user)
     bool in = session.role != HF_SESSION_SOLO, notice;
     {
         Hold hold;
-        if (in && !g_status.inLobby) g_lobby.name = SteamName();
+        const uint64_t now = GetTickCount64();
+        if (in && (!g_status.inLobby || (g_lobby.name.empty() && now >= g_askName))) { g_lobby.name = SteamName(); g_askName = now + 5000; }
         g_status.inLobby = in;
         g_status.hostStats = in && g_hf->stats_source(mod) == HF_STATS_HOST;
         g_lobby.Tick(GetTickCount64(), in);

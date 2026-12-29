@@ -2,6 +2,15 @@
 
 What changed in each version of Editor Sync, newest first. 0.6.5 is the first public one, a pre-release.
 
+## 0.6.8
+
+It works in a lobby with 0.6.7. It comes with a new editor too.
+
+- Fixed: a player in HellForge's sandbox was shown as "Player" and four characters, not by their Steam name. They have to
+  update for that.
+- Fixed: a change back to the game's own value could fail with "did not take", when the game held that value already.
+- Fixed: after "did not take", SYNC sent the old value back to the player whose change it was, and undid it.
+
 ## 0.6.7
 
 Everyone in the lobby needs this version, and the editor that comes with it: it does not talk to older ones.

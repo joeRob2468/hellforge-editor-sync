@@ -96,6 +96,7 @@ private:
     std::string import; /* the preset to import next, as F8 lists it */
     std::set<uint64_t> synced; /* players who get this one's changes, and whose changes merge, by themselves */
     std::set<lobby::OfferPtr> autoTried;
+    std::map<std::string, std::string> refused; /* the values SYNC tried that did not take: not tried, nor told of, again */
     lobby::OfferPtr voteSeen; /* the vote on the page, and since when */
     uint64_t voteSince = 0;
     lobby::OfferPtr forceSeen; /* the force-apply that is being applied */
@@ -135,17 +136,19 @@ private:
     void WithChanges(std::function<void()> then);
     void Compare();
     void StartReview(const lobby::OfferPtr& which);
-    std::vector<std::string> NotTaken(const preset::Fields& wanted, const std::vector<std::string>& resets) const;
-    void LogNotTaken(const std::vector<std::string>& fields) const;
-    void Apply(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& name, const Line& done, std::function<void(bool)> then);
-    void Put(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<int()> took, std::function<void(bool)> then);
+    /* What an apply came to: whether it was done, and the keys that have another value all the same. */
+    using Applied = std::function<void(bool done, const std::set<std::string>& left)>;
+    std::map<std::string, std::string> NotTaken(const preset::Fields& wanted, const std::vector<std::string>& resets) const;
+    void LogNotTaken(const std::map<std::string, std::string>& fields) const;
+    void Apply(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& name, const Line& done, Applied then);
+    void Put(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<int()> took, Applied then);
     void PressUndo(int id);
     std::string UndoHint(const undo::Step& step) const;
     void ForceByHand();
     void ForceLinked();
     void Send(bool force, bool chosen);
     bool Ticked(const std::string& key, const preset::Field& field) const;
-    void FinishMerge();
+    void FinishMerge(const std::set<std::string>& left = {});
     bool StillStands(const std::string& before);
     void LogMerge(const lobby::Offer& from, const merge::Plan& of) const;
     void MergeLinked();

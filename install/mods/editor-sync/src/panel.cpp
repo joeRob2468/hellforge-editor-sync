@@ -126,25 +126,25 @@ void Panel::WithChanges(std::function<void()> then)
 
 /* The fields the editor did not take, read back from it, with both values. One set to its default is no change any more,
  * so a field that is gone counts as taken. */
-std::vector<std::string> Panel::NotTaken(const preset::Fields& wanted, const std::vector<std::string>& resets) const
+std::map<std::string, std::string> Panel::NotTaken(const preset::Fields& wanted, const std::vector<std::string>& resets) const
 {
-    std::vector<std::string> out;
+    std::map<std::string, std::string> out;
     for (auto& w : wanted)
     {
         auto is = mine.fields.find(w.first);
         if (is != mine.fields.end() && !preset::SameValue(is->second.value, w.second.value))
-            out.push_back(w.first + " (is " + preset::Shown(is->second.value) + ", not " + preset::Shown(w.second.value) + ")");
+            out.emplace(w.first, w.first + " (is " + preset::Shown(is->second.value) + ", not " + preset::Shown(w.second.value) + ")");
     }
     for (auto& key : resets)
-        if (auto is = mine.fields.find(key); is != mine.fields.end() && !wanted.count(key)) out.push_back(key + " (is " + preset::Shown(is->second.value) + ", not default)");
+        if (auto is = mine.fields.find(key); is != mine.fields.end() && !wanted.count(key)) out.emplace(key, key + " (is " + preset::Shown(is->second.value) + ", not default)");
     return out;
 }
 
 /* As many to a line as fit: HellForge cuts a log line at 1024 bytes. */
-void Panel::LogNotTaken(const std::vector<std::string>& fields) const
+void Panel::LogNotTaken(const std::map<std::string, std::string>& fields) const
 {
     std::string line;
-    for (auto& f : fields)
+    for (auto& [key, f] : fields)
     {
         if (!line.empty() && line.size() + f.size() > 900) { Log("did not take: " + line); line.clear(); }
         line += (line.empty() ? "" : ", ") + f;
@@ -153,16 +153,19 @@ void Panel::LogNotTaken(const std::vector<std::string>& fields) const
 }
 
 /* A preset through the editor: applied, saved, and read back to see that it took. took: it did, for the history's step. */
-void Panel::Put(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<int()> took, std::function<void(bool)> then)
+void Panel::Put(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& done, std::function<int()> took, Applied then)
 {
     working = true;
     link.Ask(what, preset::Write("Editor Sync", fields, resets), [this, fields, resets, done, took, then](bool ok, const std::string& text) {
-        working = false;
-        if (!ok) { Say(text); then(false); return; }
+        if (!ok) { working = false; Say(text); then(false, {}); return; }
         const int step = took();
-        then(true);
-        WithChanges([this, fields, resets, done, step] {
-            std::vector<std::string> left = NotTaken(fields, resets);
+        Read([this, fields, resets, done, step, then](bool read, const std::string& why) {
+            working = false;
+            std::map<std::string, std::string> left = read ? NotTaken(fields, resets) : std::map<std::string, std::string>();
+            std::set<std::string> keys;
+            for (auto& f : left) keys.insert(f.first);
+            then(true, keys); /* before what is said here, which is the last word */
+            if (!read) { Say(why); return; }
             LogNotTaken(left);
             Say(left.empty() ? done : done + ", but " + Count(left.size(), "field") + " did not take: see F8 > PRESETS and the editor's log", left.empty(), step);
             Flash(message);
@@ -171,7 +174,7 @@ void Panel::Put(editor_link::What what, const preset::Fields& fields, const std:
 }
 
 /* Put, as a step that can be undone; name is what the history calls it then. mine is as the editor just gave it. */
-void Panel::Apply(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& name, const Line& done, std::function<void(bool)> then)
+void Panel::Apply(editor_link::What what, const preset::Fields& fields, const std::vector<std::string>& resets, const Line& name, const Line& done, Applied then)
 {
     preset::Fields was = mine.fields, is = what == editor_link::APPLY_INSTEAD ? preset::Fields() : was;
     for (auto& key : resets) is.erase(key);
@@ -192,7 +195,7 @@ void Panel::PressUndo(int id)
         Line done = Line(step->on ? "Undone: " : "Back in: ") + step->name + " (" + (change.later ? std::to_string(back) + " of " : "") + Count(step->count, "setting") +
             (change.later ? ", " + std::to_string(change.later) + " changed later" : "") + ")";
         if (back == 0) { Say(done, true, steps.Toggle(id)); return; }
-        Put(editor_link::APPLY_OVER, change.fields, change.resets, done, [this, id] { return steps.Toggle(id); }, [](bool) {});
+        Put(editor_link::APPLY_OVER, change.fields, change.resets, done, [this, id] { return steps.Toggle(id); }, [](bool, const std::set<std::string>&) {});
     });
 }
 
@@ -231,7 +234,7 @@ void Panel::ForceLinked()
         if (lobby.Current().offer != agreed) return;
         if (!ok) { Say(why); ForceByHand(); return; }
         const Line whose = Line(agreed->name, IdOf(agreed->from)) + "'s settings";
-        Apply(editor_link::APPLY_INSTEAD, agreed->fields, {}, whose, whose + " are applied and saved", [this, agreed](bool applied) {
+        Apply(editor_link::APPLY_INSTEAD, agreed->fields, {}, whose, whose + " are applied and saved", [this, agreed](bool applied, const std::set<std::string>&) {
             if (lobby.Current().offer != agreed) return;
             if (applied) lobby.ForceApplied(); else ForceByHand();
         });
@@ -302,9 +305,9 @@ void Panel::StartReview(const lobby::OfferPtr& which)
 }
 
 /* The merge is in: its fields are the base with its sender from now on. */
-void Panel::FinishMerge()
+void Panel::FinishMerge(const std::set<std::string>& left)
 {
-    if (offer) lobby.Merged(offer, plan.NotTaken());
+    if (offer) lobby.Merged(offer, plan.NotTaken(), left);
     offer.reset();
     Go(View::Lobby);
 }
@@ -337,7 +340,7 @@ void Panel::MergeLinked()
         std::vector<std::string> resets = plan.Resets();
         if (taken.empty() && resets.empty()) { FinishMerge(); Say("Merged: you kept your own values", true); return; }
         const Line whose = Line(offer->name, IdOf(offer->from)) + "'s changes";
-        Apply(editor_link::APPLY_OVER, taken, resets, whose, whose + " are merged and saved", [this](bool ok) { if (ok) FinishMerge(); });
+        Apply(editor_link::APPLY_OVER, taken, resets, whose, whose + " are merged and saved", [this](bool ok, const std::set<std::string>& left) { if (ok) FinishMerge(left); });
     });
 }
 
@@ -384,11 +387,20 @@ void Panel::AutoMerge()
         LogMerge(*next, of);
         preset::Fields taken = of.Taken();
         std::vector<std::string> resets = of.Resets();
-        if (taken.empty() && resets.empty()) { if (open == 0) lobby.Merged(next, of.NotTaken()); return; }
+        std::set<std::string> again;
+        for (auto& r : refused)
+            if (auto f = taken.find(r.first); f != taken.end() && preset::SameValue(f->second.value, r.second)) { again.insert(r.first); taken.erase(f); }
+        if (taken.empty() && resets.empty()) { if (open == 0) lobby.Merged(next, of.NotTaken(), again); return; }
         const Line whose = Line(next->name, IdOf(next->from)) + "'s changes";
         Line done = whose + " are merged by SYNC";
         if (open > 0) done = done + ", " + Count((size_t)open, "conflict") + " left for you";
-        Apply(editor_link::APPLY_OVER, taken, resets, whose, done, [this, next, open, kept = of.NotTaken()](bool ok) { if (ok && open == 0) lobby.Merged(next, kept); });
+        Apply(editor_link::APPLY_OVER, taken, resets, whose, done, [this, next, open, taken, again, kept = of.NotTaken()](bool ok, const std::set<std::string>& left) {
+            if (!ok) return;
+            for (auto& f : taken) if (left.count(f.first)) refused[f.first] = f.second.value; else refused.erase(f.first);
+            std::set<std::string> all = again;
+            all.insert(left.begin(), left.end());
+            if (open == 0) lobby.Merged(next, kept, all);
+        });
     });
 }
 
@@ -450,7 +462,7 @@ void Panel::Tick(const Status& of, uint64_t at)
 {
     now = at;
     status = of;
-    if (!status.inLobby) { synced.clear(); autoTried.clear(); }
+    if (!status.inLobby) { synced.clear(); refused.clear(); autoTried.clear(); }
     link.Poll(now);
     PickNotice();
     const lobby::Force& f = lobby.Current();

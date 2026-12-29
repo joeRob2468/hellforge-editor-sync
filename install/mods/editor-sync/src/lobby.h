@@ -72,8 +72,8 @@ public:
     void StopForce(); /* the asker's vote, or an agreed one's panel */
     void ForceApplied();
     /* The offer was merged (its fields are now the base with its sender) or put away. notTaken: where this player kept
-     * another value. */
-    void Merged(const OfferPtr& offer, const std::set<std::string>& notTaken = {});
+     * another value. left: where theirs did not take, which is no choice of this player's, so the base stays as it was. */
+    void Merged(const OfferPtr& offer, const std::set<std::string>& notTaken = {}, const std::set<std::string>& left = {});
     void Dismiss(const OfferPtr& offer);
 
     /* A muted player's offers are dropped and their force-applies refused, until this player leaves the lobby. */

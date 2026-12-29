@@ -45,6 +45,7 @@ struct Desk : editor_link::Link
     Fields saved;
     std::string stuck;                 /* a key it does not take */
     std::string lacks;                 /* a key it does not have */
+    std::string holds;                 /* a key whose value it keeps */
     uint32_t number = 1;
     std::vector<std::string> leftOut; /* changes a preset cannot hold */
     int over = 0, instead = 0, reads = 0;
@@ -74,6 +75,7 @@ struct Desk : editor_link::Link
             for (auto it = saved.begin(); it != saved.end();)
                 if (at != std::string::npos && text.substr(at, end - at).find("\"" + it->first + "\"") != std::string::npos) it = saved.erase(it); else ++it;
             p.fields.erase(lacks);
+            if (saved.count(holds)) p.fields.erase(holds);
             for (auto& f : p.fields) saved[f.first] = f.first == stuck ? preset::Field{"-1", f.second.label} : f.second;
             number++;
             then(true, "ok");
@@ -511,6 +513,34 @@ static void TestSyncResets()
     Check(a.log.size() + b.log.size() + c.log.size() == lines, "and it comes to rest");
 }
 
+/* A value that did not take is no change of this player's: it must not go back over the sender's. */
+static void TestSyncDidNotTake()
+{
+    World w(2);
+    Player &a = w[0], &b = w[1];
+    w.Click(0, "SYNC: OFF");
+    w.Click(1, "SYNC: OFF");
+    a.desk.Set("1", "5");
+    w.Run(8);
+    b.desk.holds = "1";
+    a.desk.Set("1", "6");
+    w.Run(8);
+    Check(b.desk.saved["1"].value == "5" && Logged(b, "panel: did not take: 1 (is 5, not 6)"), "SYNC: a value that did not take is said");
+    b.desk.Set("2", "1");
+    w.Run(10);
+    Check(a.desk.saved["1"].value == "6" && a.desk.saved["2"].value == "1", "and the sender keeps theirs when the next change comes");
+    int over = b.desk.over;
+    a.desk.Set("3", "1");
+    w.Run(10);
+    size_t said = 0;
+    for (auto& line : b.log) said += line.find("did not take: 1 (") != std::string::npos;
+    Check(b.desk.over == over + 1 && b.desk.saved["3"].value == "1" && said == 1, "it is not tried and told of again with each change");
+    b.desk.holds = "";
+    a.desk.Set("1", "7");
+    w.Run(10);
+    Check(b.desk.saved["1"].value == "7" && a.desk.saved["1"].value == "7", "their next change to it is taken again");
+}
+
 /* A field the other's editor refuses is missing there, not reset. */
 static void TestSyncRefused()
 {
@@ -918,6 +948,7 @@ int main()
     TestSyncRests();
     TestSyncResets();
     TestSyncRefused();
+    TestSyncDidNotTake();
     TestByHand();
     TestLists();
     TestWindow();

@@ -59,6 +59,9 @@ API, with Zig in `tools/zig-linux` and Dear ImGui 1.91.9b in `tools/imgui/imgui-
 - **A reset is sent as one.** A field that is only missing may have been refused by that player's editor. So each copy
   notes which fields left its own changes between two reads (`gone`), and sends their keys. Only SYNC takes them unasked,
   and only where the value is still the last common one.
+- **A value that did not take is no choice.** The sender is told it was kept, and the base stays as it was. Else the old value
+  would go back over theirs as a new change. SYNC does not try the same value again (`refused`).
+- **The Steam name comes from Steam's interface object.** HellForge's sandbox refuses the exported call for it.
 - **SYNC takes no conflict.** It uses the same comparison as a review, and leaves every conflict to the player.
 - **What each player has is remembered on its own** (`given`), so SYNC sends to one player, and only news. A value kept
   against theirs counts as news once, or two synced players would send for ever.

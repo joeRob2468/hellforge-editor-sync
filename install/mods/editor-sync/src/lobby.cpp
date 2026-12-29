@@ -311,9 +311,15 @@ static std::string KeptList(const std::set<std::string>& keys)
     return out.size() <= CHUNK_BYTES ? out : "*\n";
 }
 
-void Lobby::Merged(const OfferPtr& offer, const std::set<std::string>& notTaken)
+void Lobby::Merged(const OfferPtr& offer, const std::set<std::string>& kept, const std::set<std::string>& left)
 {
-    Lay(*offer, &bases[offer->from]);
+    std::set<std::string> notTaken = kept;
+    notTaken.insert(left.begin(), left.end());
+    preset::Fields& base = bases[offer->from];
+    const preset::Fields before = base;
+    Lay(*offer, &base);
+    for (auto& key : left)
+        if (auto was = before.find(key); was != before.end()) base[key] = was->second; else base.erase(key);
     /* A value kept against theirs is news to them once and no more, or two players who keep their own would send for ever. */
     preset::Fields& has = given[offer->from];
     for (auto& f : offer->fields) if (!notTaken.count(f.first)) has[f.first] = f.second; else has.insert(f);
