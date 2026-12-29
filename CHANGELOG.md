@@ -2,6 +2,13 @@
 
 What changed in each version of Editor Sync, newest first. 0.6.5 is the first public one, a pre-release.
 
+## 0.6.7
+
+Everyone in the lobby needs this version: it does not talk to older ones.
+
+- SYNC passes on every change, also a field put back to default. It goes back to default for the others too, unless they
+  have changed it since. Resetting everything arrives as well.
+
 ## 0.6.6
 
 It needs the editor that comes with it.

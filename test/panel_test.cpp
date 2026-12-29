@@ -44,6 +44,7 @@ struct Desk : editor_link::Link
     bool found = true, newer = true, refuse = false;
     Fields saved;
     std::string stuck;                 /* a key it does not take */
+    std::string lacks;                 /* a key it does not have */
     uint32_t number = 1;
     std::vector<std::string> leftOut; /* changes a preset cannot hold */
     int over = 0, instead = 0, reads = 0;
@@ -72,6 +73,7 @@ struct Desk : editor_link::Link
             size_t at = text.find("\"reset\": ["), end = at == std::string::npos ? at : text.find(']', at);
             for (auto it = saved.begin(); it != saved.end();)
                 if (at != std::string::npos && text.substr(at, end - at).find("\"" + it->first + "\"") != std::string::npos) it = saved.erase(it); else ++it;
+            p.fields.erase(lacks);
             for (auto& f : p.fields) saved[f.first] = f.first == stuck ? preset::Field{"-1", f.second.label} : f.second;
             number++;
             then(true, "ok");
@@ -473,6 +475,61 @@ static void TestSync()
     Check(a.desk.saved["1"].value == "3" && b.desk.saved["1"].value == "50", "one both changed is never overwritten");
 }
 
+/* A field put back to default is a change like any other. */
+static void TestSyncResets()
+{
+    World w(3);
+    Player &a = w[0], &b = w[1], &c = w[2];
+    for (int i : {0, 1, 2}) for (int n : {0, 0}) { (void)n; w.Click(i, "SYNC: OFF"); }
+    for (const char* key : {"1", "2", "3", "4"}) a.desk.Set(key, "5");
+    w.Run(10);
+    Check(b.desk.saved.size() == 4 && c.desk.saved.size() == 4, "all have the same");
+    a.desk.saved.erase("1"); a.desk.number++;
+    w.Run(10);
+    Check(!b.desk.saved.count("1") && !c.desk.saved.count("1") && b.desk.saved.size() == 3, "SYNC: a reset by who set it reaches everyone");
+    b.desk.saved.erase("2"); b.desk.number++;
+    w.Run(10);
+    Check(!a.desk.saved.count("2") && !c.desk.saved.count("2") && a.desk.saved.size() == 2, "and so does one by who only took it");
+    w.Click(2, "UNDO");
+    w.Run(10);
+    Check(a.desk.saved.count("2") && b.desk.saved.count("2") && c.desk.saved.count("2"), "UNDO puts a value back like any change");
+    a.desk.saved.erase("3"); a.desk.number++;
+    b.desk.Set("4", "6");
+    w.Run(15);
+    for (int i : {0, 1, 2}) Check(!w[i].desk.saved.count("3") && w[i].desk.saved["4"].value == "6" && w[i].lobby.Offers().empty(), "a reset and another's change at once: both arrive, nothing is asked");
+    a.desk.saved.erase("4"); a.desk.number++;
+    c.desk.Set("4", "9");
+    w.Run(15);
+    Check(c.desk.saved["4"].value == "9", "a reset never takes a value changed since");
+    c.desk.saved.erase("4"); c.desk.number++;
+    w.Run(15);
+    a.desk.saved.clear(); a.desk.number++;
+    w.Run(15);
+    Check(b.desk.saved.empty() && c.desk.saved.empty(), "everything reset: that arrives too");
+    size_t lines = a.log.size() + b.log.size() + c.log.size();
+    w.Run(60);
+    Check(a.log.size() + b.log.size() + c.log.size() == lines, "and it comes to rest");
+}
+
+/* A field the other's editor refuses is missing there, not reset. */
+static void TestSyncRefused()
+{
+    World w(2);
+    Player &a = w[0], &b = w[1];
+    b.desk.lacks = "1";
+    w.Click(0, "SYNC: OFF");
+    w.Click(1, "SYNC: OFF");
+    a.desk.Set("1", "5"); a.desk.Set("2", "5");
+    w.Run(8);
+    b.desk.Set("3", "7");
+    w.Run(8);
+    Check(!b.desk.saved.count("1") && a.desk.saved["1"].value == "5" && a.desk.saved["3"].value == "7", "SYNC: a field their editor refused stays mine");
+    b.desk.leftOut = {"Gun \xC2\xB7 2"};
+    b.desk.saved.erase("2"); b.desk.number++;
+    w.Run(8);
+    Check(a.desk.saved["2"].value == "5", "and so does one they can no longer send");
+}
+
 /* All of them synced, each keeping their own value: it has to come to rest. */
 static void TestSyncRests()
 {
@@ -859,6 +916,8 @@ int main()
     TestTyping();
     TestSync();
     TestSyncRests();
+    TestSyncResets();
+    TestSyncRefused();
     TestByHand();
     TestLists();
     TestWindow();

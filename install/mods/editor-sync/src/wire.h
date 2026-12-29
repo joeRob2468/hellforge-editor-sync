@@ -9,7 +9,7 @@
 namespace wire
 {
 /* A message: 'E' 'S', the protocol, its type, an id (u32), then the type's own bytes. */
-constexpr uint8_t PROTOCOL = 2;
+constexpr uint8_t PROTOCOL = 3;
 enum Type : uint8_t { HELLO = 1, BEGIN, CHUNK, MERGED, VOTE, GO, STOP, DONE, LOST };
 constexpr size_t HEADER = 8, CHUNK_BYTES = 960;
 enum Flag : uint8_t { FORCE = 1, PART = 2 }; /* a BEGIN's: a force-apply; only some of the sender's changes */

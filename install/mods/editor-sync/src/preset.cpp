@@ -317,22 +317,31 @@ std::string Write(const std::string& name, const Fields& fields, const std::vect
     return out + "\n  ]\n}\n";
 }
 
-std::string Pack(const Fields& fields)
+/* A reset is a field without a value. */
+std::string Pack(const Fields& fields, const std::vector<std::string>& resets)
 {
     std::string out;
     for (auto& f : fields) { PutPart(out, f.first); PutPart(out, f.second.value); PutPart(out, f.second.label); }
+    for (auto& key : resets) { PutPart(out, key); PutPart(out, ""); PutPart(out, ""); }
     return out;
 }
 
-bool Unpack(const std::string& bytes, Fields* out)
+bool Unpack(const std::string& bytes, Fields* out, std::vector<std::string>* resets)
 {
     out->clear();
+    if (resets != nullptr) resets->clear();
     if (bytes.size() > MAX_BYTES) return false;
     for (size_t at = 0; at < bytes.size();)
     {
         std::string key, text, label, value;
         Json v;
         if (!Part(bytes, &at, MAX_KEY, &key) || !Part(bytes, &at, MAX_VALUE, &text) || !Part(bytes, &at, MAX_LABEL, &label)) return false;
+        if (text.empty() && resets != nullptr)
+        {
+            if (!GoodKey(key) || !label.empty() || out->count(key) || resets->size() >= MAX_FIELDS) return false;
+            resets->push_back(key);
+            continue;
+        }
         if (!GoodKey(key) || !Parse(text, &v) || !Canonical(v, &value) || out->size() >= MAX_FIELDS) return false;
         if (!out->emplace(key, Field{value, Clean(label, MAX_LABEL)}).second) return false;
     }

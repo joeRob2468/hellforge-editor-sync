@@ -2,10 +2,10 @@
   "format": 1,
   "id": "hd2sync.editor-sync",
   "name": "Editor Sync",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "description": "Press F7 in co-op to send your F8 editor changes to the lobby, review and merge what others send, or ask everyone to take one player's settings.",
   "gameplay": true,
   "coop": "shared",
-  "coopLevel": 2,
+  "coopLevel": 3,
   "code": { "dll": "editor_sync.dll", "sdk": 17, "live": true }
 }

@@ -49,6 +49,10 @@ static void TestPreset()
     Fields back;
     Check(preset::Unpack(preset::Pack(p.fields), &back) && back.size() == 5 && back["d"].value == p.fields["d"].value, "packed and unpacked");
 
+    std::vector<std::string> resets;
+    std::string both = preset::Pack(p.fields, {"r1", "r2"});
+    Check(preset::Unpack(both, &back, &resets) && back.size() == 5 && resets.size() == 2 && resets[1] == "r2" && !preset::Unpack(both, &back), "resets are packed too, and refused where none may be");
+    Check(!preset::Unpack(preset::Pack(p.fields, {"d"}), &back, &resets), "a field is not set and reset at once");
     std::string packed = preset::Pack(p.fields);
     bool survived = true;
     for (size_t i = 0; i < packed.size(); i++)
@@ -235,7 +239,7 @@ static void TestForce()
         net[0].AskForce(mine);
         net.Run(1);
         uint32_t id = net[1].Current().offer->id;
-        std::string go = {'E', 'S', 2, 6, (char)id, 0, 0, 0};
+        std::string go = {'E', 'S', (char)wire::PROTOCOL, 6, (char)id, 0, 0, 0};
         net[1].Message(1, go.data(), go.size(), net.now);
         Check(net[1].Current().phase == Phase::Voting, "a go-ahead without my own yes is ignored");
         net[1].Answer(true);
@@ -420,7 +424,7 @@ static void TestTransferLog()
     Check(net.Logged(0, "send 5 to player 2 going out") == 2 && net.Logged(0, "missed a piece of 5: not sent again") == 1, "a piece that is always lost is not sent for ever");
 
     auto begin = [&](char id, uint32_t bytes, char hash) {
-        std::string m = {'E', 'S', 2, BEGIN, id, 0, 0, 0, 0};
+        std::string m = {'E', 'S', (char)wire::PROTOCOL, BEGIN, id, 0, 0, 0, 0};
         for (int i = 0; i < 4; i++) m += (char)(bytes >> (8 * i) & 0xFF);
         m += {hash, 0, 0, 0};
         net[1].Message(1, m.data(), m.size(), net.now);
@@ -428,7 +432,7 @@ static void TestTransferLog()
     begin(50, 1u << 30, 0);
     Check(net.Logged(1, "send 50 from player 1 dropped: too big, 1073741824 bytes") == 1, "one that is too big is logged");
     begin(51, 1, 7);
-    std::string chunk = {'E', 'S', 2, CHUNK, 51, 0, 0, 0, 0, 0, 0, 0, 'x'};
+    std::string chunk = {'E', 'S', (char)wire::PROTOCOL, CHUNK, 51, 0, 0, 0, 0, 0, 0, 0, 'x'};
     net[1].Message(1, chunk.data(), chunk.size(), net.now);
     Check(net.Logged(1, "send 51 from player 1 dropped: wrong hash, 1 bytes") == 1, "a wrong hash is logged");
     net[1].Mute(1, true);

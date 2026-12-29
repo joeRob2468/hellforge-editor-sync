@@ -41,10 +41,21 @@ void Panel::SetMine(const std::string& text)
     read.leftOut = std::move(p.leftOut);
     read.any = !read.fields.empty();
     std::vector<std::string> before = mine.leftOut;
+    NoteResets(read);
     mine = std::move(read);
     LogLeftOut(before);
     mineAge = 0;
     if (view == View::Send) arranged = false;
+}
+
+/* A field that is no change any more. One the editor can only name now is still changed. */
+void Panel::NoteResets(const files::Mine& next)
+{
+    if (!next.error.empty()) return;
+    for (auto& f : next.fields) gone.erase(f.first);
+    if (!mine.live || !mine.error.empty()) return;
+    for (auto& f : mine.fields)
+        if (!next.fields.count(f.first) && std::find(next.leftOut.begin(), next.leftOut.end(), f.second.label) == next.leftOut.end()) gone.insert(f.first);
 }
 
 void Panel::LogLeftOut(const std::vector<std::string>& before) const
@@ -269,7 +280,7 @@ void Panel::Send(bool force, bool chosen)
     auto send = [this, force, chosen, picked] {
         preset::Fields fields;
         for (auto& f : mine.fields) if (!chosen || picked.count(f.first)) fields.insert(f);
-        std::string why = force ? lobby.AskForce(fields) : lobby.SendChanges(fields, fields.size() != mine.fields.size());
+        std::string why = force ? lobby.AskForce(fields) : lobby.SendChanges(fields, fields.size() != mine.fields.size(), lobby::EVERYONE, mine.live && fields.size() == mine.fields.size() ? Gone() : std::vector<std::string>());
         if (!why.empty()) { Say(why); return; }
         if (!force) ticks.clear();
         Go(View::Lobby);
@@ -367,22 +378,24 @@ void Panel::AutoMerge()
         auto still = lobby.Offers().find(next->from);
         if (still == lobby.Offers().end() || still->second != next || !synced.count(next->from) || view == View::Review) { autoTried.erase(next); return; }
         merge::Plan of = merge::Compare(mine.fields, next->fields, lobby.Base(next->from), next->part);
+        merge::TakeResets(link.CanReset() ? next->resets : std::vector<std::string>(), gone, lobby.Base(next->from), &of);
         int open = of.Unresolved();
         Log("SYNC is on");
         LogMerge(*next, of);
         preset::Fields taken = of.Taken();
-        if (taken.empty()) { if (open == 0) lobby.Merged(next, of.NotTaken()); return; }
+        std::vector<std::string> resets = of.Resets();
+        if (taken.empty() && resets.empty()) { if (open == 0) lobby.Merged(next, of.NotTaken()); return; }
         const Line whose = Line(next->name, IdOf(next->from)) + "'s changes";
         Line done = whose + " are merged by SYNC";
         if (open > 0) done = done + ", " + Count((size_t)open, "conflict") + " left for you";
-        Apply(editor_link::APPLY_OVER, taken, {}, whose, done, [this, next, open, kept = of.NotTaken()](bool ok) { if (ok && open == 0) lobby.Merged(next, kept); });
+        Apply(editor_link::APPLY_OVER, taken, resets, whose, done, [this, next, open, kept = of.NotTaken()](bool ok) { if (ok && open == 0) lobby.Merged(next, kept); });
     });
 }
 
 /* A synced player who does not have this player's changes as last read, 0 none. */
 uint64_t Panel::Behind() const
 {
-    if (mine.live && mine.any)
+    if (mine.live && mine.error.empty() && (mine.any || !gone.empty()))
         for (uint64_t id : synced) if (lobby.Peers().count(id) && lobby.UnsentTo(id, mine.fields) > 0) return id;
     return 0;
 }
@@ -391,7 +404,7 @@ void Panel::SendIfChanged()
 {
     uint64_t to = Behind();
     if (to == 0) return;
-    std::string why = lobby.SendChanges(mine.fields, false, to);
+    std::string why = lobby.SendChanges(mine.fields, false, to, Gone());
     if (why != autoWhy || why.empty()) Log(why.empty() ? "SYNC sends the changes to " + IdOf(to) : "SYNC waits: " + why);
     autoWhy = why;
     autoAt = now + (why.empty() ? 200 : 5000); /* the next player, or the same again */

@@ -157,7 +157,7 @@ void Lobby::Stuck()
 
 void Lobby::Upload(const OfferPtr& offer, bool isForce, uint64_t to)
 {
-    std::string data = preset::Pack(offer->fields);
+    std::string data = preset::Pack(offer->fields, offer->resets);
     std::string begin = Head(BEGIN, offer->id);
     begin += (char)((isForce ? FORCE : 0) | (offer->part ? PART : 0));
     Put32(begin, (uint32_t)data.size());
@@ -194,26 +194,26 @@ void Lobby::OnLost(uint64_t from, uint32_t id)
     Upload(found->second, vote, from);
 }
 
-static std::string Refusal(const preset::Fields& fields)
+static std::string Refusal(const preset::Fields& fields, const std::vector<std::string>& resets)
 {
-    if (fields.empty()) return "There are no changes to send";
-    if (fields.size() > preset::MAX_FIELDS || preset::Pack(fields).size() > preset::MAX_BYTES) return "There are too many changes to send at once";
+    if (fields.empty() && resets.empty()) return "There are no changes to send";
+    if (fields.size() > preset::MAX_FIELDS || preset::Pack(fields, resets).size() > preset::MAX_BYTES) return "There are too many changes to send at once";
     return "";
 }
 
-std::string Lobby::CannotSend(const preset::Fields& fields) const
+std::string Lobby::CannotSend(const preset::Fields& fields, const std::vector<std::string>& resets) const
 {
     if (!in || peers.empty()) return "Nobody else is here";
     if (!bulk.empty()) return "Still sending the last one";
     if (force.phase != Phase::None) return "Everyone is being asked to use one player's settings: that comes first";
-    return Refusal(fields);
+    return Refusal(fields, resets);
 }
 
-std::string Lobby::SendChanges(const preset::Fields& fields, bool part, uint64_t to)
+std::string Lobby::SendChanges(const preset::Fields& fields, bool part, uint64_t to, const std::vector<std::string>& resets)
 {
-    std::string why = CannotSend(fields);
+    std::string why = CannotSend(fields, resets);
     if (!why.empty()) return why;
-    OfferPtr offer = std::make_shared<Offer>(Offer{nextId++, 0, name, fields, part});
+    OfferPtr offer = std::make_shared<Offer>(Offer{nextId++, 0, name, fields, part, resets});
     Keep(offer);
     Upload(offer, false, to);
     for (auto& p : peers) if (to == EVERYONE || to == p.first) Lay(*offer, &given[p.first]);
@@ -222,7 +222,7 @@ std::string Lobby::SendChanges(const preset::Fields& fields, bool part, uint64_t
 
 std::string Lobby::AskForce(const preset::Fields& fields)
 {
-    std::string why = CannotSend(fields);
+    std::string why = CannotSend(fields, {});
     if (!why.empty()) return why;
     force = Force();
     force.phase = Phase::Voting;
@@ -317,6 +317,7 @@ void Lobby::Merged(const OfferPtr& offer, const std::set<std::string>& notTaken)
     /* A value kept against theirs is news to them once and no more, or two players who keep their own would send for ever. */
     preset::Fields& has = given[offer->from];
     for (auto& f : offer->fields) if (!notTaken.count(f.first)) has[f.first] = f.second; else has.insert(f);
+    for (auto& key : offer->resets) if (!notTaken.count(key)) has.erase(key);
     Log(Named(offer->id, false) + " from " + IdOf(offer->from) + " is merged here");
     if (peers.count(offer->from)) urgent.emplace_back(offer->from, Head(MERGED, offer->id) + KeptList(notTaken));
     Dismiss(offer);
@@ -337,18 +338,20 @@ bool Lobby::ForceIs(uint32_t id, uint64_t owner) const { return force.offer && f
 void Lobby::Received(uint64_t from, const Transfer& t)
 {
     preset::Fields fields;
+    std::vector<std::string> resets;
     std::string what = Named(t.id, t.Force()) + " from " + IdOf(from);
-    if (!preset::Unpack(t.data, &fields) || fields.empty())
+    if (!preset::Unpack(t.data, &fields, t.Force() ? nullptr : &resets) || (fields.empty() && resets.empty()))
     {
         Say({"What " + NameOf(from) + " sent could not be read", what + " dropped: its fields cannot be read"});
         return;
     }
     Log(what + " is here: " + std::to_string(fields.size()) + " fields, " + Size(t.data.size(), t.hash));
-    OfferPtr offer = std::make_shared<Offer>(Offer{t.id, from, NameOf(from), std::move(fields), (t.flags & PART) != 0});
+    OfferPtr offer = std::make_shared<Offer>(Offer{t.id, from, NameOf(from), std::move(fields), (t.flags & PART) != 0, std::move(resets)});
     if (!t.Force())
     {
         offers[from] = offer;
-        Say(About(from, " sent " + std::to_string(offer->fields.size()) + (offer->fields.size() == 1 ? " change" : " changes")));
+        if (offer->fields.empty()) Say(About(from, " put all of their changes back to default"));
+        else Say(About(from, " sent " + std::to_string(offer->fields.size()) + (offer->fields.size() == 1 ? " change" : " changes")));
         return;
     }
     if (force.phase != Phase::None)
@@ -413,8 +416,11 @@ void Lobby::OnMerged(uint64_t from, uint32_t id, const std::string& kept)
     if (offer == sent.end()) return;
     if (kept.empty()) Lay(*offer->second, &bases[from]);
     else if (kept != "*\n")
-        for (auto& f : offer->second->fields)
-            if (("\n" + kept).find("\n" + f.first + "\n") == std::string::npos) bases[from][f.first] = f.second;
+    {
+        auto took = [&kept](const std::string& key) { return ("\n" + kept).find("\n" + key + "\n") == std::string::npos; };
+        for (auto& f : offer->second->fields) if (took(f.first)) bases[from][f.first] = f.second;
+        for (auto& key : offer->second->resets) if (took(key)) bases[from].erase(key);
+    }
     Say({NameOf(from) + " merged your changes", IdOf(from) + " merged send " + std::to_string(id)});
 }
 

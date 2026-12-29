@@ -26,8 +26,9 @@ struct Line
 };
 using wire::IdOf;
 
-/* part: only some of the sender's changes, so what is not in it says nothing. */
-struct Offer { uint32_t id = 0; uint64_t from = 0; std::string name; preset::Fields fields; bool part = false; };
+/* part: only some of the sender's changes, so what is not in it says nothing. resets: the keys the sender put back to
+ * default. One that is only missing may have been refused by their editor. */
+struct Offer { uint32_t id = 0; uint64_t from = 0; std::string name; preset::Fields fields; bool part = false; std::vector<std::string> resets = {}; };
 using OfferPtr = std::shared_ptr<const Offer>;
 
 struct Peer { std::string name, version; uint64_t seen = 0; };
@@ -65,7 +66,7 @@ public:
     void Message(uint64_t from, const void* data, size_t bytes, uint64_t now);
 
     /* These return "" or why not. */
-    std::string SendChanges(const preset::Fields& fields, bool part = false, uint64_t to = EVERYONE);
+    std::string SendChanges(const preset::Fields& fields, bool part = false, uint64_t to = EVERYONE, const std::vector<std::string>& resets = {});
     std::string AskForce(const preset::Fields& fields);
     void Answer(bool yes);
     void StopForce(); /* the asker's vote, or an agreed one's panel */
@@ -123,7 +124,7 @@ private:
     void Say(const Line& line) { note = line.shown; notes++; Remember(line.shown); Log(line.logged); }
     Line About(uint64_t peer, const std::string& what) const { return Line(NameOf(peer), IdOf(peer)) + what; }
     std::string ForceId() const;
-    std::string CannotSend(const preset::Fields& fields) const;
+    std::string CannotSend(const preset::Fields& fields, const std::vector<std::string>& resets) const;
     void Keep(const OfferPtr& offer);
     void AllHave(const preset::Fields& fields);
     std::string Waiting() const;

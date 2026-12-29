@@ -41,6 +41,9 @@ struct Plan
 
 /* part: theirs is only some of their changes, so one that is missing from it is not one they reset. */
 Plan Compare(const preset::Fields& mine, const preset::Fields& theirs, const preset::Fields& base, bool part = false);
+/* Resets taken as any other change, for a merge nobody looks at: one of theirs where this player still has the last common
+ * value, and one of this player's own, which stays, where they do. */
+void TakeResets(const std::vector<std::string>& theirs, const std::set<std::string>& own, const preset::Fields& base, Plan* plan);
 /* The item a field belongs to, as the editor's labels begin ("AR-23 Liberator"), and the rest of the label. */
 std::string GroupOf(const std::string& label);
 std::string RestOf(const std::string& label);

@@ -74,7 +74,7 @@ SHOW lists the changes that need no decision too, with these marks:
 | NEW | only they have changed it | theirs |
 | THEY CHANGED | changed by them since your last merge, not by you | theirs |
 | YOU CHANGED | changed by you since your last merge, not by them | yours |
-| THEY RESET | they put it back to default | yours; THEIRS resets it, with the modified editor |
+| THEY RESET | they put it back to default | yours; THEIRS resets it, with the modified editor. SYNC takes it by itself |
 
 Your changes to other fields stay as they are. The mod remembers your last merge with each player until the game
 closes, so the first merge of a session asks about every field where you differ.
@@ -84,6 +84,7 @@ closes, so the first merge of a session asks about every field where you differ.
 Press SYNC beside a player's name. They press SYNC beside yours.
 
 - Your changes go to them 2 seconds after you press APPLY, and theirs merge into yours.
+- Putting a field back to default is a change too: it goes back to default for them as well.
 - Only what you have not changed yourself is taken. Conflicts wait for your REVIEW.
 - If only you switch it on, they still have to press REVIEW for what you send.
 - It needs the modified editor, and goes off when you leave the lobby.

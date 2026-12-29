@@ -77,6 +77,18 @@ Plan Compare(const Fields& mine, const Fields& theirs, const Fields& base, bool 
     return plan;
 }
 
+void TakeResets(const std::vector<std::string>& theirs, const std::set<std::string>& own, const Fields& base, Plan* plan)
+{
+    const std::set<std::string> gone(theirs.begin(), theirs.end());
+    for (auto& r : plan->rows)
+    {
+        const preset::Field* was = Of(base, r.key);
+        if (was == nullptr) continue;
+        if (r.state == State::Removed && gone.count(r.key) && preset::SameValue(r.mine, was->value)) r.choice = Choice::Theirs;
+        if (r.mine.empty() && own.count(r.key) && preset::SameValue(r.theirs, was->value)) r.choice = Choice::Mine;
+    }
+}
+
 void KeepChoices(const Plan& before, Plan* now)
 {
     std::map<std::string, const Row*> old;

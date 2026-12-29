@@ -68,6 +68,7 @@ private:
 
     /* this player's changes */
     files::Mine mine;
+    std::set<std::string> gone; /* the fields this player put back to default, as seen between two reads */
     float mineAge = 0;
     bool working = false, reading = false; /* the editor is applying or answering a press; is asked for a refresh */
     uint32_t mineNumber = 0;               /* the editor's number for the changes last read */
@@ -125,6 +126,8 @@ private:
     /* panel.cpp */
     void ReadExport();
     void SetMine(const std::string& text);
+    void NoteResets(const files::Mine& next);
+    std::vector<std::string> Gone() const { return {gone.begin(), gone.end()}; }
     void LogLeftOut(const std::vector<std::string>& before) const;
     void Read(std::function<void(bool ok, const std::string& why)> then);
     void Refresh();

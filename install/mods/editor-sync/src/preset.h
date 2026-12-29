@@ -23,9 +23,10 @@ bool Read(const std::string& text, Preset* out, std::string* error);
 /* For the editor's API, not its IMPORT: reset, keys to put back to default. */
 std::string Write(const std::string& name, const Fields& fields, const std::vector<std::string>& reset = {});
 
-/* The fields as one block of bytes for the mod channel, and back (every part checked). */
-std::string Pack(const Fields& fields);
-bool Unpack(const std::string& bytes, Fields* out);
+/* The fields, and the keys put back to default, as one block of bytes for the mod channel, and back (every part checked).
+ * Without resets a block that has some is refused. */
+std::string Pack(const Fields& fields, const std::vector<std::string>& resets = {});
+bool Unpack(const std::string& bytes, Fields* out, std::vector<std::string>* resets = nullptr);
 
 bool SameValue(const std::string& a, const std::string& b);
 /* A value as the panel shows it: a string without quotes, a reference as its id. */
